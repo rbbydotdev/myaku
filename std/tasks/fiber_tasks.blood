@@ -100,6 +100,7 @@ priv fn fiber_fork_id(frame: ScopeFrame, job: || -> ()) -> u64 {
 /// [[det_scope_exit]] on stackful tasks, then closes the scheduler's scope.
 priv fn fiber_scope_exit(frame: ScopeFrame) {
     det_owner_check(task_tid() == frame.owner)
+    if frame.outer_mask != 0u64 { std.rt.interrupt_shield_leave(frame.outer_mask) }
     if frame.on_exit is .Cancel {
         cell_store(frame.cancel_cell, SCOPE_CANCELLED, std.sync.Ordering.SeqCst)
         if cell32_load(frame.hub.inner.linked, std.sync.Ordering.Acquire) != HUB_UNINIT { native_cancel_hub_fire_at(cancel_hub_slot_addr(frame.hub)) }

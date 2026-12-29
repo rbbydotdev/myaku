@@ -48,7 +48,7 @@ test "no two files keep the same word of a task's block" {
         (FB_NEVER, 8), (FB_DET, 8), (FB_TLS, 200), (FB_TREE, 8), (FB_HOME, 8), (FB_PNEXT, 8), (FB_PQUEUED, 4),
         (FB_LOCKS, 4), (FB_STARTED, 8), (FB_QUEUED, 8), (FB_RAN, 8), (FB_IO, 8), (FB_SEEN_WRITE, 8), (FB_POLL, 8),
         (FB_POLL_ENDED, 4), (FB_POLL_NONE, 4), (FB_FIRST, 8), (FB_LNEXT, 8), (FB_LPREV, 8), (FB_NAMES, 4),
-        (FB_CLASS, 4), (FB_OWN, 48), (FB_ALLOCS, 8), (FB_COPIES, 8), (FB_STACK, 4), (FB_HELD, 8), (FB_HELD_AT, 8), (FB_KIN, 8),
+        (FB_CLASS, 4), (FB_OWN, 48), (FB_ALLOCS, 8), (FB_COPIES, 8), (FB_STACK, 4), (FB_BLOCK_HERE, 4), (FB_HELD, 8), (FB_HELD_AT, 8), (FB_KIN, 8),
         (FB_HEAP, 8), (FB_TIMED, 8), (FB_RAN_ON, 8),
         (FB_GUARDS, 8), (FB_TRAPPED, 8),
         (FB_SINCE, 8), (FB_WOKEN, 8), (FB_LISTED, 8), (FB_CLOCK, 8), (FB_CLOCK_DUE, 8), (FB_FORKS, 8),

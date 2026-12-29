@@ -617,6 +617,10 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
     // task that asks again without a park keeps every other task of its thread from running.
     let naps = std.rt.fiber_sched_here() != 0u64 && !s.poller.is_system() // fork:fiber
     let mixed = scan.futexy && !wasm && !fibers
+    // Outside every scope a scope of its own, so that the thread sleeps until a source claims it. (fork:fiber)
+    let own = mixed && s.poller.is_system() && std.rt.fiber_outside_wait()
+    defer { if own { std.rt.fiber_outside_done() } }
+    let link: i32 = if mixed { std.sys.poll_link_fd(s.poller) } else { -1i32 } // fork:fiber
     let until = wait_min_opt(scan.due, dl)
     let need_clock = until is .Some
     let native_timed = need_clock && !fibers && !wasm
@@ -669,6 +673,14 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
             // A cancel that landed since the check above still beats the deadline.
             if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) }
             break .NoWinner
+        }
+        if link >= 0 && !idle && nap == 0 { // fork:fiber
+            if wait_linked(mut s, sources, dl, scan, link)? is .Some(cut) {
+                if cut { break wait_cut(s, sources) }
+                let first = io_slot_poll(mut s, .Some(0))?.events
+                let (others, mine) = wait_poll_batches(mut s, sources, first)?
+                continue(true, !mine && others > 0, next_budget, 0)
+            }
         }
         let cap: Option<u64> = if mixed || st == std.rt.CANCEL_SCOPE_LIVE {
             .Some(WAIT_RECHECK_NS)
@@ -733,6 +745,20 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
 }
 
 // fork:fiber
+/// One park for a list that mixes descriptors with inboxes or channels: whichever is first claims the waiter, the
+/// queue through its own descriptor `raw`. Answers whether a cancel claimed it. If not, the caller polls and scans
+/// again. `.None` when `raw` cannot be linked.
+priv fn wait_linked(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan: WaitScan, raw: i32) -> Option<bool> needs { std.sys.Poll } fails { std.sys.IoError } {
+    let claim_a = s.core
+    wait_reset(claim_a)
+    if !std.rt.fiber_fd_link(raw, claim_a, WAIT_TAG_RECHECK) { return .None }
+    defer std.rt.fiber_fd_unlink(raw, claim_a)
+    // What came before the link tells the claim nothing.
+    if io_slot_poll(mut s, .Some(0))?.events != 0 { return .Some(false) }
+    .Some(wait_parked_on(mut s, sources, dl, .Direct, scan).outcome is .Cancelled)
+}
+
+// fork:fiber
 /// After a poll of the slot's queue that reported `first` events: more non-waiting polls while full batches hide the
 /// descriptors in `sources`. Answers how many events the last poll reported and whether a descriptor in
 /// `sources` has a latched readiness.
@@ -786,9 +812,20 @@ priv fn wait_parked(
     limit: WaitParkLimit,
     scan: WaitScan,
 ) -> WaitPark {
+    wait_reset(s.core)
+    wait_parked_on(mut s, sources, dl, limit, scan) // fork:fiber
+}
+
+/// [[wait_parked]] once the claim word is `0`; a descriptor linked to it may have claimed it since. (fork:fiber)
+priv fn wait_parked_on(
+    mut s: IoSlot,
+    sources: [WaitSource],
+    dl: Option<u64>,
+    limit: WaitParkLimit,
+    scan: WaitScan,
+) -> WaitPark {
     let claim_a = s.core;
     let firing_a = s.core + WAIT_CORE_FIRING;
-    wait_reset(claim_a)
     // The cancel node sets `claim`'s cancel bit and wakes it. This `defer` unregisters it (waiting
     // out any fire still waking it) after the teardown below, before the round returns.
     let node = std.rt.cancel_wait_futex_node(claim_a);

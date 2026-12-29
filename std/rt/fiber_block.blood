@@ -130,6 +130,8 @@ pub const FIBER_BLOCK_FULL_NS: u64 = 1_000_000_000u64;
 /// tries again for a thread the host refused only after 10 ms and more.
 priv const FIBER_BLOCK_LOOK_NS: u64 = 10_000_000u64;
 priv const FIBER_BLOCK_ALONE_NS: u64 = 1_000_000_000u64;
+/// In `FG_BLOCK_REFUSE`: the host has no threads at all.
+priv const BLOCK_HOST_ALONE: u64 = 2u64;
 
 /// Set in the word a call's task parks on once the call has ended. A cancel adds 1 to that word.
 priv const BLOCK_ENDED: u32 = 0x8000_0000u32;
@@ -285,7 +287,15 @@ pub fn fiber_block_budget(threads: u64) {
 
 /// Whether a call of std that blocks goes to a helper: on a stackful task, but not in test mode. There the clock
 /// is stopped and would jump ahead while the call's task is parked, so the call is made where it stands.
-pub fn fiber_block_moves() -> bool { fiber_on() && !fiber_test_mode() }
+pub fn fiber_block_moves() -> bool { fiber_on() && !fiber_test_mode() && !fiber_block_here() }
+
+/// `1` in a task's block, a `u32`, while a call that no helper could take runs on the task's own scheduler. What the call
+/// itself calls is then made where it stands, as on a helper: it would find no helper either, and wait for one without end.
+priv const FB_BLOCK_HERE: u64 = 580u64;
+
+/// Whether the running task makes such a call.
+@overflow(wrap)
+priv fn fiber_block_here() -> bool { std.rt.atomic_load_at<u32>(fb_get(fiber_sched_here(), FS_CUR) + FB_BLOCK_HERE, std.sync.Ordering.Relaxed) != 0u32 }
 
 /// Sleeps `ns`, letting the other tasks run. A cancel does not end it. Only on a stackful task.
 pub fn fiber_block_nap(ns: u64) { let _ = det_sched_dispatch(DET_OP_SLEEP, det_sched_slot(), ns, 0u64, 0u64) }
@@ -300,7 +310,7 @@ pub fn fiber_blocking<R>(f: || -> R from {}) -> R { fiber_blocking_as(BLOCK_FILE
 
 /// [[fiber_blocking]] in the line of the class `k`: `BLOCK_NAMES` and the like.
 pub fn fiber_blocking_as<R>(k: u64, f: || -> R from {}) -> R {
-    if !fiber_on() { return f() }
+    if !fiber_on() || fiber_block_here() { return f() }
     if fiber_test_mode() { fiber_yield_now(); return fiber_block_in_place(f) }
     let out: Option<R> = .None
     fiber_block_run(k, rt_job_parts_fn(|| -> () { out = .Some(f()) }))
@@ -309,7 +319,7 @@ pub fn fiber_blocking_as<R>(k: u64, f: || -> R from {}) -> R {
 
 /// Whether the caller stands in the body of a blocking call, or of a job of `std.rt.OffPoolTasks`, and not in a task
 /// of a scope opened there. Its thread may block, so a blocking call it makes needs no other one.
-pub fn fiber_block_in_body() -> bool { !fiber_on() && blocking_in_job() }
+pub fn fiber_block_in_body() -> bool { if fiber_on() { fiber_block_here() } else { blocking_in_job() } }
 
 /// Runs `f` here with a copy of the task's [[std.tasks.LocalKey]] values, as a helper has one: what `f` sets ends with it.
 @overflow(wrap)
@@ -327,7 +337,7 @@ pub fn fiber_block_in_place<R>(f: || -> R from {}) -> R {
 /// cancelled already the call is made as ever: what a task writes or removes on its way out must not depend on how busy
 /// the helpers are.
 pub fn fiber_blocking_io<R>(f: || -> Result<R, std.sys.IoError> from {}) -> R fails { std.sys.IoError } {
-    if !fiber_on() { return f()? }
+    if !fiber_on() || fiber_block_here() { return f()? }
     let out: Option<Result<R, std.sys.IoError>> = .None
     let parts = rt_job_parts_fn(|| -> () { out = .Some(f()) })
     if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_LIVE {
@@ -390,7 +400,7 @@ priv fn fiber_leave_body<A, R>(c: u64) -> u64 {
 /// is not charged to the task's budgets. Outside a stackful task `work` just runs, and in test mode it does after one turn for
 /// the other tasks, as in [[fiber_blocking_cancel]].
 pub fn fiber_blocking_leave<A: Portable, R: Portable>(k: u64, move arg: A, work: fn(move A) -> R) -> Option<R> {
-    if !fiber_on() { return .Some(work(move arg)) }
+    if !fiber_on() || fiber_block_here() { return .Some(work(move arg)) }
     if fiber_test_mode() { fiber_yield_now() }
     if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_CANCELLED { std.rt.cancel_notice(); return .None }
     if fiber_test_mode() { return .Some(fiber_leave_here<A, R>(move arg, work)) }
@@ -608,6 +618,8 @@ priv fn fiber_block_slow(g: u64, l: u64) -> bool { l == fiber_block_line(g, BLOC
 @overflow(wrap)
 priv fn fiber_block_ready(g: u64) {
     fb_set(g, FG_BLOCK_GIVEN, std.num.min<u64>(fiber_env_number("BLOOD_BLOCKING_THREADS="), FIBER_BLOCK_MAX))
+    // Where the host switches the stacks there are no threads: each call is made where it stands, at once.
+    if fiber_host_code("blood_stack_switch") != 0u64 { std.rt.atomic_store_at<u64>(g + FG_BLOCK_REFUSE, BLOCK_HOST_ALONE, std.sync.Ordering.SeqCst) }
     std.rt.atomic_store_at<u32>(g + FG_BLOCK_READY, 1u32, std.sync.Ordering.Release)
 }
 
@@ -840,11 +852,17 @@ pub fn fiber_block_step_on(c: u64, seen: u32, alone: u64) -> u64 {
     }
     // Every thread the process may have is taken, or the host gives none. One may come free, so look again.
     let now = std.rt.monotonic_ns()
-    if help is .None && alone != 0u64 && now.saturating_sub(alone) >= FIBER_BLOCK_ALONE_NS && fiber_block_take_back(c) {
+    let never = rt_atomic_load_u64(fiber_shared(), FG_BLOCK_REFUSE) == BLOCK_HOST_ALONE
+    if help is .None && (never || alone != 0u64 && now.saturating_sub(alone) >= FIBER_BLOCK_ALONE_NS) && fiber_block_take_back(c) {
         // Holding up this scheduler is bad; a call nobody ever makes is worse.
-        let _ = std.rt.atomic_fetch_add_at<u64>(fiber_shared() + FG_BLOCK_STUCK, 1u64, std.sync.Ordering.SeqCst)
-        fiber_block_say("blood: no helper thread could be had, so a blocking call holds up its scheduler\n")
+        if !never {
+            let _ = std.rt.atomic_fetch_add_at<u64>(fiber_shared() + FG_BLOCK_STUCK, 1u64, std.sync.Ordering.SeqCst)
+            fiber_block_say("blood: no helper thread could be had, so a blocking call holds up its scheduler\n")
+        }
+        let here = fb_get(fiber_sched_here(), FS_CUR) + FB_BLOCK_HERE
+        std.rt.atomic_store_at<u32>(here, 1u32, std.sync.Ordering.Relaxed)
         fiber_block_make(c)
+        std.rt.atomic_store_at<u32>(here, 0u32, std.sync.Ordering.Relaxed)
         // This thread's own counters have moved already.
         fb_set(c, FC_ALLOCS, 0u64)
         fb_set(c, FC_BYTES, 0u64)

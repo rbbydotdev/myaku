@@ -17,6 +17,8 @@
 # test that passes must leave the list. RUN=<prefix command> wraps each run, for example to cap memory.
 # Logs go to $LOGS (default: a new folder under $TMPDIR).
 set -eu
+# One test holds 2,000 descriptors, and one asks for a number above 32,768.
+ulimit -n 65536 2>/dev/null || ulimit -n "$(ulimit -Hn)"
 here=$(cd "$(dirname "$0")" && pwd)
 blood=$1
 ws=$2
