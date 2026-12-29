@@ -64,6 +64,9 @@ slow13='std.tasks.a file call while its task holds a lock keeps the lock and let
 # 200,000 tasks that give way once each. With a move at every wait it took 7 to 113 s at a load of 60 to 100, with std before and
 # after the change that it was measured for.
 slow14='std.tasks.no stack is handed out while a task still runs on it=180'
+# 5,000 hand-offs, each with a pause of 100 looks at a word: 4 to 6 s alone, and past 10 s beside another suite on 8 cores.
+slow15='std.tasks.a wake between a task'"'"'s link and its switch waits until its stack is free, the first half=60'
+slow16='std.tasks.a wake between a task'"'"'s link and its switch waits until its stack is free, the second half=60'
 
 # A pause of 150,000 or 200,000 looks at a word gives way at each look (yield-in-spins.awk), and in the layer `migrate`
 # each of those is a move to another thread: 16 rounds took 33 to 93 s at a load of 60, and run
@@ -98,7 +101,7 @@ for layer in $layers; do
     log=$LOGS/$layer.log
     log2=$LOGS/$layer.protocols.log
     # shellcheck disable=SC2086
-    BLOOD_TASKS=$value BLOOD_FIBER_WORKERS=$workers BLOOD_FIBER_STEAL=$steal BLOOD_FIBER_MIGRATE=$move BLOOD_TASKS_CHECK=1 ${RUN:-} "$blood" test $files --timeout 10 --timeout "$slow1" --timeout "$slow2" --timeout "$slow3" --timeout "$slow4" --timeout "$slow5" --timeout "$slow6" --timeout "$slow7" --timeout "$slow8" --timeout "$slow9" --timeout "$slow10" --timeout "$slow11" --timeout "$slow12" --timeout "$slow13" --timeout "$slow14" --timeout "$moving1=$spins" --timeout "$moving2=$spins" --timeout "$moving3=$spins" >"$log" 2>&1 || :
+    BLOOD_TASKS=$value BLOOD_FIBER_WORKERS=$workers BLOOD_FIBER_STEAL=$steal BLOOD_FIBER_MIGRATE=$move BLOOD_TASKS_CHECK=1 ${RUN:-} "$blood" test $files --timeout 10 --timeout "$slow1" --timeout "$slow2" --timeout "$slow3" --timeout "$slow4" --timeout "$slow5" --timeout "$slow6" --timeout "$slow7" --timeout "$slow8" --timeout "$slow9" --timeout "$slow10" --timeout "$slow11" --timeout "$slow12" --timeout "$slow13" --timeout "$slow14" --timeout "$slow15" --timeout "$slow16" --timeout "$moving1=$spins" --timeout "$moving2=$spins" --timeout "$moving3=$spins" >"$log" 2>&1 || :
     # 60 s: the tests of RSA keys only compute, and three of them ran out of 20 s on a busy machine, on both layers.
     # shellcheck disable=SC2086
     BLOOD_TASKS=$value BLOOD_FIBER_WORKERS=$workers BLOOD_FIBER_STEAL=$steal BLOOD_FIBER_MIGRATE=$move BLOOD_TASKS_CHECK=1 ${RUN:-} "$blood" test $protocols --timeout 60 >"$log2" 2>&1 || :
