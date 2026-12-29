@@ -48,7 +48,8 @@ task	fk-locals	1024	1536	64 values
 #
 sched	used	0	432	the first four files' words, with the gaps between them
 sched	fk-sched-small	432	464	
-sched	fk-spare	464	480	
+sched	host-switch	464	472	the host's function for the last switch of a task
+sched	fk-spare	472	480
 sched	fk-blocking	480	496	
 sched	fk-trap	496	512	
 sched	used	512	560	std/rt/fiber_io.blood

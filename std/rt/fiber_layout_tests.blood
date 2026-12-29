@@ -69,7 +69,7 @@ test "no two files keep the same word of a scheduler's page" {
         (FS_CODE, 8), (FS_HOT, FIBER_CLASSES * 8), (FS_HOT_LEN, 4), (FS_HOT_MOST, 4), (FS_ASKED, 8), (FS_GIVEN, 8), (FS_RAN, 8), (FS_LOOK, 8),
         (FS_EPOCH, 8), (FS_KEEPER, 8), (FS_KEEPING, 8), (FS_LOOK_AT, 8), (FS_BACK, 8), (FS_STACKS, 8), (FS_UNMAPS, 8),
         (FS_SHARED, 8), (FS_UNSHARED, 8), (FS_TRIMS, 8), (FS_UNCUT, FIBER_CLASSES * 16), (FS_DEAF_AT, 8), (FS_DEAF, 8), (FS_TURNS, 256), (FS_DELAYS, 256), (FS_NOW, 8), (FS_DET, 8),
-        (FS_SETTLING, 8), (FS_FORKED, 8),
+        (FS_SETTLING, 8), (FS_FORKED, 8), (FS_LEAVE, 8),
         (FS_IDLE_TASK, 8), (FS_YIELD_TO, 8), (FS_DELAY, 8), (FS_MIGRATE, 8), (FS_EARLY, 8), (FS_MOVES, 8), (FS_HOLD, 8),
         (FS_HELD, 8), (FS_READY_IN, 8), (FS_READY_OUT, 8), (FS_HERE, 8),
         (FS_TIMERS_LOCK, 4), (FS_TIMERS_NEXT, 8), (FS_BUCKET, 8), (FS_FIRED, 8), (FS_LATE, 8),

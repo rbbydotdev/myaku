@@ -1434,7 +1434,7 @@ priv fn fiber_deadlines_end(f: u64) {
     if fb_get(s, FS_TEST) != 0u64 && fb_get(f, FB_DET) != 0u64 { fiber_det_end(s, f) }
     fiber_stack_unname(f)
     fiber_stack_give(s, f)
-    fiber_switch(s, f)
+    fiber_switch_last(s, f)
 }
 
 /// Frees the arena the ending task took for itself.
@@ -2015,7 +2015,16 @@ priv fn fiber_main_end(f: u64) {
     if fb_get(s, FS_TEST) != 0u64 { fiber_det_end(s, f) }
     if gen.to_u64() >= FIBER_GEN_MOST || fb_get(f, FB_TRAPPED) != 0u64 { fiber_stack_retire(s, f) }
     else if fb_get(f, FB_HOME) == s { fiber_stack_give(s, f) } else { fb_set(s, FS_ENDED, f) }
-    fiber_switch(s, f)
+    fiber_switch_last(s, f)
+}
+
+/// The switch of a task that has ended; it never returns. A host that keeps the stacks is told that this is the last
+/// one, so that it frees the stack it keeps for the task.
+@overflow(wrap)
+priv fn fiber_switch_last(s: u64, cur: u64) {
+    let leave = fb_get(s, FS_LEAVE)
+    if leave == 0u64 { fiber_switch(s, cur); return }
+    provide { FiberSys } { FiberSys.switch_to(leave, 0u64, fb_get(fb_get(s, FS_IDLE_TASK), FB_SP)) }
 }
 
 /// The id of the task at `f`: the page its block is on (35 bits, as a process has addresses below 2^47), then `FB_GEN`, 27
