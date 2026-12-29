@@ -1,0 +1,27 @@
+/// Many tasks that wait at once: `tasks N MS`. Each task sleeps MS milliseconds and then counts itself.
+/// On threads N is bound by the pool; on the async runtime (`BLOOD_TASKS=fibers`) the whole run takes about MS.
+namespace tasks
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let args = std.os.args()
+        let n = if args.len() > 0 { std.num.parse_u64(args[0]) ?? 1_000 } else { 1_000 }
+        let ms = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 50 } else { 50 }
+        let done = std.sync.Atomic.new<u64>(0u64)
+        let from = std.sys.Clock.now()
+        scope {
+            let waiting = Vec.new_linear<std.tasks.Task<(), std.tasks.NoError>>()
+            for _ in 0..n {
+                waiting.push_linear(fork {
+                    let _ = try std.tasks.sleep(std.time.millis(ms.to_i64()))
+                    let _ = done.fetch_add(1u64, std.sync.Ordering.SeqCst)
+                })
+            }
+            for task in move waiting { task.join_ok() }
+        }
+        let took = (std.sys.Clock.now() - from) / 1_000_000
+        let count = std.sync.Atomic.into_inner(move done)
+        std.sys.Stdio.eprintln("tasks: $count of $n ended in $took ms")
+        if count == n { 0 } else { 1 }
+    }
+}
