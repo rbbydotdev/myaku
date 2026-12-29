@@ -42,7 +42,22 @@ pub fn target_c_symbol_alias(t: LlvmTarget, symbol: str) -> Option<str> {
     if t is LlvmTarget.Aarch64Android && symbol == "__errno_location" {
         return Option.Some("__errno")
     }
+    // On WASI every C call but the memory and string functions goes to a layer with Linux's
+    // numbers, struct layouts and 64-bit sizes, which calls the WASI libc.
+    if t is LlvmTarget.Wasm32Wasi && !is_wasi_direct_c_symbol(symbol) {
+        return Option.Some("__blood_linux_${symbol}")
+    }
     Option.None
+}
+
+/// The C functions a WASI program calls in the libc itself: `c_b32_narrow` gives each its 32-bit C
+/// form, and none of them reads a path, a flag, a struct or `errno`.
+priv fn is_wasi_direct_c_symbol(symbol: str) -> bool {
+    symbol == "malloc" || symbol == "calloc" || symbol == "realloc" || symbol == "free" || symbol == "posix_memalign"
+        || symbol == "memcmp" || symbol == "memchr" || symbol == "memcpy" || symbol == "memmove" || symbol == "memset"
+        || symbol == "strlen" || symbol == "snprintf" || symbol == "abort"
+        // Blood's own runtime entry points, which the program itself defines.
+        || symbol.starts_with("__b2_") || symbol.starts_with("__blood_") || symbol.starts_with("blood_")
 }
 
 /// Whether `symbol` is a C function only another OS's kernel/libc has: the head defines it as a

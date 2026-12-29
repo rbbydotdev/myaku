@@ -454,9 +454,11 @@ pub fn TargetProfile.test_bin_ext(p: TargetProfile) -> str {
 /// introduced.
 @budget(max_heap_allocs: 0)
 pub fn TargetProfile.os_tag(p: TargetProfile) -> u8 {
-    if p.os is TargetOsKind.Linux || p.os is TargetOsKind.Android { 0u8 }
+    // A WASI program links a libc layer that answers as Linux does (the `__blood_linux_`
+    // symbols of `target_c_symbol_alias`), so std takes its Linux branches there.
+    if p.os is TargetOsKind.Linux || p.os is TargetOsKind.Android || p.os is TargetOsKind.Wasi { 0u8 }
     else if p.os is TargetOsKind.Windows { 2u8 }
-    else if p.os is TargetOsKind.Wasi || p.os is TargetOsKind.Unknown { 3u8 }
+    else if p.os is TargetOsKind.Unknown { 3u8 }
     else { 1u8 }
 }
 

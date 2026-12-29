@@ -732,7 +732,7 @@ priv fn c_build_callee(mut out: str, mut fe: FnEmitter, mut memo: EmitMemo, mut 
     // On a 32-bit target a raw `i64` pointer, `size_t` or `int` operand and a 64-bit result take
     // their C word, by the one table the declaration narrows by too, so the `declare` and this
     // `call` agree on every type.
-    let b32: Option<CB32Narrow> = if fe.ptr_width is PtrWidth.B32 && fn_ptr.len() == 0 { c_b32_narrow(callee_sym, s.types.len()) } else { Option.None }
+    let b32: Option<CB32Narrow> = if fe.ptr_width is PtrWidth.B32 && fn_ptr.len() == 0 { c_b32_narrow(sig.symbol, s.types.len()) } else { Option.None }
     if b32 is Option.Some(nw) {
         for i in 0..s.types.len() {
             if s.types[i] == "i64" && s.operands[i].starts_with("i64 ") {

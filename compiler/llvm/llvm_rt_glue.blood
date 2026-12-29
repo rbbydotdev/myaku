@@ -4,7 +4,10 @@ namespace compiler;
 
 pub fn rt_byte_ptr(mut out: str, mut fe: FnEmitter, base: u32, off: u32) -> str {
     let n = fresh_tmp(mut fe)
-    emit_ir2(mut out, fe, "  %rtp_~n = inttoptr i64 ~0 to ptr\n  %rtg_~n = getelementptr inbounds i8, ptr %rtp_~n, i64 ~1\n", n, reg_ssa(fe, base), reg_ssa(fe, off))
+    // The sum is made as an integer. Clang's fast wasm32 selector takes a 64-bit index of a
+    // byte step on a constant base as the address itself, and the engine refuses that load.
+    let text: str = if fe.ptr_width is PtrWidth.B32 { "  %rtp_~n = add i64 ~0, ~1\n  %rtg_~n = inttoptr i64 %rtp_~n to ptr\n" } else { "  %rtp_~n = inttoptr i64 ~0 to ptr\n  %rtg_~n = getelementptr inbounds i8, ptr %rtp_~n, i64 ~1\n" }
+    emit_ir2(mut out, fe, text, n, reg_ssa(fe, base), reg_ssa(fe, off))
     ir_id("%rtg_", n)
 }
 
