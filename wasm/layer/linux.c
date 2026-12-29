@@ -1,7 +1,7 @@
 // The libc layer a Blood program for WASI links: each C call of Blood's Linux code path arrives
 // here as __blood_linux_NAME with Linux x86-64 numbers, struct layouts and 64-bit sizes, and is
 // answered by the WASI libc. The compiler side is target_c_symbol_alias in
-// compiler/llvm/runtime/libc.blood. Sockets and waiting are in net.c, the terminal in term.c.
+// compiler/llvm/runtime/libc.blood. Sockets and waiting are in net.c, signals in signals.c, the terminal in term.c.
 //
 // A call this file does not define gets a stub from gen-stubs.ts: it sets ENOSYS and names itself
 // once on stderr.
@@ -297,7 +297,8 @@ static int always_ready(int fd) {
   return yes;
 }
 i64 BL(lseek)(int fd, i64 off, int whence) { off_t r = lseek(fd, off, whence); return r < 0 ? fail() : r; }
-int BL(read)(int fd, void *buf, unsigned len) { return ret((int)fd_in(fd, buf, len)); }
+static ssize_t signal_read(int fd, void *buf, size_t len);
+int BL(read)(int fd, void *buf, unsigned len) { int r = (int)signal_read(fd, buf, len); return r == -2 ? ret((int)fd_in(fd, buf, len)) : r; }
 int BL(write)(int fd, const void *buf, unsigned len) { return ret((int)fd_out(fd, buf, len)); }
 i64 BL(pread)(int fd, void *buf, unsigned len, i64 off) { ssize_t r = pread(fd, buf, len, off); return r < 0 ? fail() : r; }
 i64 BL(pwrite)(int fd, const void *buf, unsigned len, i64 off) { ssize_t r = pwrite(fd, buf, len, off); return r < 0 ? fail() : r; }
@@ -480,13 +481,6 @@ int BL(pthread_create)(void *t, void *a, void *fn, void *arg) { (void)t; (void)a
 int BL(pthread_join)(int t, void *out) { (void)t; (void)out; return L_ESRCH; }
 int BL(pthread_detach)(int t) { (void)t; return L_ESRCH; }
 int BL(pthread_atfork)(void *a, void *b, void *c) { (void)a; (void)b; (void)c; return 0; }
-
-// ---- signals: none are delivered.
-int BL(sigaction)(int sig, void *act, void *old) { (void)sig; (void)act; if (old) memset(old, 0, 32); return 0; }
-i64 BL(signal)(int sig, i64 handler) { (void)sig; (void)handler; return 0; }
-int BL(sigprocmask)(int how, void *set, void *old) { (void)how; (void)set; if (old) memset(old, 0, 8); return 0; }
-int BL(sigpending)(void *set) { memset(set, 0, 8); return 0; }
-int BL(alarm)(unsigned s) { (void)s; return 0; }
 
 // ---- no shared libraries. The one symbol family a program can look up is the stack switch (stacks.c),
 // in a program that links it.
@@ -693,8 +687,9 @@ int BL(poll)(struct l_pollfd *fds, unsigned count, int timeout_ms) {
 }
 
 #include "net.c"
+#include "signals.c"
 #include "term.c"
-int BL(close)(int fd) { if (fd >= 0 && fd < MODES) fd_status[fd] = 0; return ret(close(fd)); }
+int BL(close)(int fd) { if (fd >= 0 && fd < MODES) fd_status[fd] = 0; signal_closed(fd); return ret(close(fd)); }
 
 // ---- raw system calls, by Linux x86-64 number
 // getdents64 over the WASI directory read: one cursor per descriptor.

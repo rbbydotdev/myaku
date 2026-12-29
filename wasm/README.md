@@ -31,7 +31,7 @@ In a page, `runProgram` of [`host/page.ts`](host/page.ts) runs it on the main th
 
 | | |
 |---|---|
-| `layer/linux.c`, `net.c`, `term.c` | Blood's standard library calls Linux. This layer answers those calls with WASI and WASIX |
+| `layer/linux.c`, `net.c`, `signals.c`, `term.c` | Blood's standard library calls Linux. This layer answers those calls with WASI and WASIX |
 | `layer/stacks.c`, `stack-pointer.s` | The two functions of the stack switch: `blood_stack_switch` and `blood_stack_leave` |
 | `layer/surface.txt` | Every C call the standard library can make |
 | `host/` | The context calls for JavaScript hosts, a page host and a Node host |
@@ -41,4 +41,5 @@ In a page, `runProgram` of [`host/page.ts`](host/page.ts) runs it on the main th
 
 - One thread. The tasks take turns, and a call that the host answers slowly, such as a file read, holds the others up.
 - A program's own C functions get the prefix `__blood_linux_` in their names on this target.
-- `fork`, signals that a program catches, and shared libraries do not exist.
+- A program catches a signal when its host enters the export `__wasm_signal` with the number, as WASIX hosts do. The hosts in `host/` send none.
+- `fork` and shared libraries do not exist.

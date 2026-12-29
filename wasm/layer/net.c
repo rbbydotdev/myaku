@@ -1,4 +1,4 @@
-// Sockets, epoll, eventfd and signalfd of the Linux layer, answered by the host's WASIX calls. It is
+// Sockets, epoll and eventfd of the Linux layer, answered by the host's WASIX calls. It is
 // a part of linux.c, which includes it: the errno helpers, l_timespec and BL come from there.
 #include <sys/socket.h>
 WX(resolve) int wx_resolve(const char *host, unsigned len, unsigned short port, void *addrs, unsigned max, unsigned *count);
@@ -217,13 +217,6 @@ int BL(eventfd)(unsigned initial, int flags) {
   set_nonblock(fd, flags);
   return fd;
 }
-// No signal is caught here (the host ends the program for one), so this descriptor is never ready.
-int BL(signalfd)(int fd, const void *mask, int flags) {
-  (void)mask;
-  return fd >= 0 ? fd : BL(eventfd)(0, flags & 0x800);
-}
-int BL(pthread_sigmask)(int how, void *set, void *old) { return BL(sigprocmask)(how, set, old); }
-int BL(sigtimedwait)(const void *set, u64 info, const void *timeout) { (void)set; (void)info; (void)timeout; return fail_with(L_EAGAIN); }
 
 // The host's bit of each Linux event: IN, OUT, RDHUP, PRI, ERR, HUP, ET, ONESHOT.
 static const unsigned event_bits[8] = { 0x1, 0x4, 0x2000, 0x2, 0x8, 0x10, 0x80000000u, 0x40000000u };

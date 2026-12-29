@@ -59,7 +59,6 @@ int BL(ioctl)(int fd, i64 request, ...) {
 
 // ---- a few calls of a program that owns its terminal
 int BL(setsid)(void) { return BL(getpid)(); }
-int BL(raise)(int sig) { _Exit(128 + sig); }
 // Only as a sleep: std asks for no descriptor.
 int BL(select)(int count, void *r, void *w, void *e, const i64 *limit) {
   if (count != 0 || r || w || e || !limit) return fail_with(L_ENOSYS);
