@@ -685,6 +685,11 @@ int BL(poll)(struct l_pollfd *fds, unsigned count, int timeout_ms) {
   for (unsigned i = 0; i < asked; i++) fds[at[i]].revents = (short)poll_out(p[i].revents);
   return ready + r;
 }
+// ppoll: the limit is a timespec of two 64-bit numbers, rounded up to a millisecond. No signal mask is kept.
+int BL(ppoll)(struct l_pollfd *fds, unsigned count, const i64 *limit, const void *mask) {
+  (void)mask;
+  return BL(poll)(fds, count, limit ? (int)(limit[0] * 1000 + (limit[1] + 999999) / 1000000) : -1);
+}
 
 #include "net.c"
 #include "signals.c"
