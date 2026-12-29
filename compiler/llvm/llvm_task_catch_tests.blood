@@ -71,7 +71,7 @@ test "traps under a catch point come back, nest, and leave the outer frame alone
         let ir = "source_filename = \"task_catch_run\"\n${DECL_TLS_ADDR}\n"
         ir.push(TCT_JMP)
         write_export_frame_runtime(mut ir, "", ExportFrameMode.Program, LlvmTarget.X86_64Linux)
-        ir.push("@__blood_rt_tls = thread_local global { i64, [63 x i64] } { i64 ${std.rt.TLS_FLAG_EXT_512}, [63 x i64] zeroinitializer }, align 16\n")
+        ir.push("@__blood_rt_tls = thread_local global [64 x i64] zeroinitializer, align 16\n")
         for name in ["active_scope", "arena_base", "arena_drops", "dead_head", "clone_head"] {
             ir.push("@__blood_$name = thread_local global ptr null, align 8\n")
         }

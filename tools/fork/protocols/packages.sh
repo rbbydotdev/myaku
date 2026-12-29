@@ -11,13 +11,13 @@ here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 ws=$1
 mkdir -p "$ws/pkg"
-for p in tls http schedule verify; do rsync -a --delete --exclude /http/h3 "$repo/pkg/$p" "$ws/pkg/"; done
+for p in tls http html schedule verify; do rsync -a --delete --exclude /http/h3 "$repo/pkg/$p" "$ws/pkg/"; done
 if [ "${2:-threads}" = fibers ]; then
     (cd "$repo" && grep -rlE 'gate[a-z_]*\(.*\) [=!]= [01]u8 \{ \(\) \}' pkg/http pkg/tls --include='*_tests.blood') | while read -r f; do
         [ ! -f "$ws/$f" ] || awk -f "$here/yield-in-gates.awk" "$repo/$f" >"$ws/$f"
     done
 fi
 [ -f "$ws/workspace.blood" ] || echo 'Workspace { members: ["std"] }' >"$ws/workspace.blood"
-for m in pkg/tls pkg/tls/io pkg/schedule pkg/verify pkg/http pkg/http/tls ${EXTRA_MEMBERS:-}; do
+for m in pkg/tls pkg/tls/io pkg/html pkg/schedule pkg/verify pkg/http pkg/http/tls ${EXTRA_MEMBERS:-}; do
     grep -qF "\"$m\"" "$ws/workspace.blood" || sed -i "s|\"\\( *\\)\\]|\", \"$m\"\\1]|" "$ws/workspace.blood"
 done

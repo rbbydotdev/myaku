@@ -175,7 +175,7 @@ test "export unwind emits stack-cap reclamation strictly after scope unwind and 
     }
 
     // Native trap-unwinding modes emit registration + O(1) unlink on RetainUntilReturn task packets.
-    for (mode, vis, tag) in [(RtMode.Library, "hidden ", "lib"), (RtMode.HostExport, "", "host"), (RtMode.Shared, "", "shared")] {
+    for (mode, vis, tag) in [(RtMode.Library, "dso_local ", "lib"), (RtMode.HostExport, "", "host"), (RtMode.Shared, "", "shared")] {
         let (_, ir) = scu_emit_mode("x86_64-unknown-linux-gnu", 4u32, true, mode, false, 3u32)?
         assert ir.contains("%scap_reg_2_1_0 = alloca ${STACK_CAP_NODE_TY}, align 8")
         assert ir.contains("@__blood_stack_cap_head = external ${vis}thread_local")
@@ -382,7 +382,7 @@ test "scope unwind suspends @__blood_steps_left to -1 and restores it across @__
             if is_wasi {
                 assert !su.contains("@blood_rt_scope_unwind")
             } else {
-                let p_addr = su.find(tls_addr_call(mode, target_from_triple(triple) ?? LlvmTarget.X86_64Linux, "@${STEPS_LEFT_GLOBAL}"))?
+                let p_addr = su.find(rt_tls_addr_call(mode, target_from_triple(triple) ?? LlvmTarget.X86_64Linux, "@${STEPS_LEFT_GLOBAL}"))?
                 let p_load = su.find("%sl_old = load i64, ptr %slp, align 8")?
                 let p_disarm = su.find("store i64 -1, ptr %slp, align 8")?
                 let p_call = su.find("call void @blood_rt_scope_unwind(i64 %stop_i)")?

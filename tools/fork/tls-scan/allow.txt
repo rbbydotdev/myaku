@@ -6,3 +6,4 @@ main	1	the C entry of every program, on the process's first thread below no task
 code before __blood_schedule_drop	4	the drain of the drop list, which has no symbol: a task switched away from inside it is marked (COPIES_DROPS) and held on its thread until the drain ends (fiber_drop_open in std/rt/fiber.blood)
 std.rt.pool_worker_init_step	1	called by pool_thread_entry alone, on the pool thread's own stack
 std.rt.pool_worker_unregister	1	a pool thread gives its slot back, on its own stack: called below pool_thread_entry alone
+std.rt.rt_once_commit_u32	1	its hooks set up the allocator, the guard and the lock checker: they read the environment and map memory and never wait

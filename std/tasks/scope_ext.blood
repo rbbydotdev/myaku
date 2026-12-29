@@ -8,6 +8,8 @@ namespace std.tasks
 /// A cancel scope inside the caller's that takes no forks: what a `scope` has beyond that costs several times
 /// what the rest of a call here does.
 priv struct BlockScope {
+    /// As `ScopeFrame.outer_mask`: in a `defer` the block has no parent and starts a shield.
+    outer_mask: u64
     cell: ScopeCell
     outer_cell: ScopeCell
     outer_hub: ScopeCell
@@ -16,10 +18,12 @@ priv struct BlockScope {
 
 priv fn BlockScope.new() -> BlockScope {
     let outer = std.rt.exchange_scope(.None)
+    let outer_mask = if std.rt.interrupt_masked() { std.rt.interrupt_mask_word() } else { 0u64 }
     BlockScope {
-        cell: ScopeCell { cell: cancel_token_cell(outer) },
+        outer_mask,
+        cell: ScopeCell { cell: if outer_mask != 0u64 { 0u64 } else { cancel_token_cell(outer) } },
         outer_cell: ScopeCell { cell: outer.cancel_addr }, outer_hub: ScopeCell { cell: outer.parent_addr },
-        hub: CancelHubSlot { inner: cancel_hub_new(cancel_token_hub(outer)) },
+        hub: CancelHubSlot { inner: cancel_hub_new(if outer_mask != 0u64 { 0u64 } else { cancel_token_hub(outer) }) },
     }
 }
 
@@ -37,11 +41,13 @@ priv fn BlockScope.enter(b: BlockScope) -> CancelToken {
     cell32_store(b.hub.inner.linked, HUB_DEFERRED, std.sync.Ordering.Release)
     let tok = make_cancel_token(cell_addr(b.cell), cancel_hub_slot_addr(b.hub))
     let _ = std.rt.exchange_scope(.Some(tok))
+    if b.outer_mask != 0u64 { std.rt.interrupt_shield_enter(b.outer_mask) }
     tok
 }
 
 /// Nothing may cancel `b` any more.
 priv fn BlockScope.leave(b: BlockScope) {
+    if b.outer_mask != 0u64 { std.rt.interrupt_shield_leave(b.outer_mask) }
     let outer = make_cancel_token(cell_load(b.outer_cell, std.sync.Ordering.Relaxed), cell_load(b.outer_hub, std.sync.Ordering.Relaxed))
     let _ = std.rt.exchange_scope(.Some(outer))
     cancel_hub_unlink_parent_with(b.hub, false, 0u64)

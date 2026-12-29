@@ -54,8 +54,8 @@ priv const FIBER_SEED_TURNS: u64 = 1_000_000_000u64;
 priv const FIBER_DEAF_TURNS: u64 = 65_536u64;
 
 /// The seed that waits for this thread's next outermost fiber scope, and whether there is one (words 41, 42).
-priv const TLS_FIBER_SEED: u64 = 328u64;
-priv const TLS_FIBER_SEEDED: u64 = 336u64;
+priv const TLS_FIBER_SEED: u64 = 360u64;
+priv const TLS_FIBER_SEEDED: u64 = 368u64;
 
 /// Extra operation on the [[det_sched_dispatch]] hook: [[fiber_det_seed]]`(a0)` in an open scope.
 pub const FIBER_OP_SEED: u64 = 48u64;
@@ -111,7 +111,7 @@ priv fn fiber_test_sched() -> u64 {
 /// Keeps `seed` for the next fiber scope this thread opens, or applies it now inside one. Does nothing for a
 /// thread that never opens one, so a test that seeds may run on any layer.
 pub fn fiber_seed_next(seed: u64) {
-    if std.perf.steps() != 0u64 || std.os.target_os() != 0u8 || !rt_tls_has_ext512() { return }
+    if std.perf.steps() != 0u64 || std.os.target_os() != 0u8 { return }
     let s = det_sched_slot()
     if s == 0u64 {
         tls_set(TLS_FIBER_SEED, seed)
@@ -138,7 +138,7 @@ pub fn fiber_seed_config(seed: u64) -> DetSchedConfig { DetSchedConfig { seed, m
 /// place of the seed's; `record` keeps them for [[fiber_det_choices]].
 @cold
 @overflow(wrap)
-pub fn fiber_det_start(config: DetSchedConfig, replay: Vec<DetChoice>, record: bool) {
+pub fn fiber_det_start(config: DetSchedConfig, move replay: Vec<DetChoice>, record: bool) {
     let s = fiber_test_sched()
     test_mode_must_start_before_the_first_fork(fb_get(s, FS_LIVE) == 0u64 && !fiber_det_fork_queued(s))
     // A deadline keeps its time on the clock it was set by, so when it came due would not follow from the seed.
@@ -148,7 +148,7 @@ pub fn fiber_det_start(config: DetSchedConfig, replay: Vec<DetChoice>, record: b
     fb_set(s, FS_READY_TAIL, 0u64)
     let core = DetSchedCore.new(config)
     if record { core.set_recording(true) }
-    if replay.len() != 0u64 { core.set_guided(replay) }
+    if replay.len() != 0u64 { core.set_guided(move replay) }
     let at = fb_get(s, FS_DET)
     if at == 0u64 {
         at = cell_alloc_aligned(std.mem.size_of<FiberDet>(), std.mem.align_of<FiberDet>())
@@ -368,7 +368,6 @@ pub fn fiber_det_choices() -> (Vec<DetChoice>, bool) {
 pub fn fiber_clock() -> u64 {
     if std.perf.steps() != 0u64 { return 0u64 }
     let base = rt_tls_addr<RtTls>()
-    if !rt_tls_has_ext512_at(base) { return 0u64 }
     let s = rt_load_u64(base, TLS_FIBER_CACHE)
     if s == 0u64 || (fb_get(s, FS_TEST) & TEST_CLOCK) == 0u64 { return 0u64 }
     fiber_clock_reads(s, fb_get(fb_get(s, FS_CUR), FB_CLOCK))

@@ -10,14 +10,16 @@
 ///   descheduled peer can never park a non-blocking caller or stall a bounded timeout.
 /// - `seq` (`u32`) is updated solely via `fetch_add(1)` (never a plain `store`), so an
 ///   `@__blood_mutex_unwind` bump can never be overwritten. `acquire_timeout` captures its
-///   monotonic deadline before the first attempt.
-/// - A wait parks until a release, a poison or its own deadline ends it, on every layer, as in
+///   monotonic baseline before the first attempt.
+/// - An untimed wait parks until a release or a poison ends it, on every layer, as in
 ///   `channel.blood` and `wait_flag.blood`: an idle waiter costs no processor time, and a wake that
 ///   goes missing shows as a hang in a test. Rejected: waking natively every 50 ms to look again, as
 ///   Blood does upstream. 10,000 idle waiters then kept 0.84 of a core busy. It guarded against one
 ///   case only, a thread stopped between reading `seq` and parking while exactly a multiple of `2^32`
 ///   contended releases go by. The channel, the latch and the wait flag accept the same case.
 ///   (fork:fiber)
+/// - A timed wait parks in slices of at most [[SEM_WRAP_SLICE_NS]] and counts them with `WaitBudget`,
+///   which also bounds a storm of wakes while the clock stands still.
 /// - Under VM fibers (`fibers_active()`), `acquire_timeout` arms a single [[std.rt.vm_wait_arm]]
 ///   timer fiber for the full `timeout_ns`.
 /// - Under an `@export` boundary (`mutex_unwind_depth() != 0`), [[Semaphore.with_permit]] and
@@ -39,13 +41,16 @@
 /// `fork` runs inline on the calling thread; fixed cooperating sets should use `PoolTasks` natively
 /// (which keeps forks off-thread and releases its runnable token on `park_point`, subject to the
 /// dynamic overflow carrier cap bounded by `POOL_MAX_SLOTS` and the shared OS-thread budget and
-/// inline fallback) or `Tasks.Deterministic` on the BIR VM (see
-/// `docs/design/memory.md`).
+/// inline fallback) or `Tasks.Deterministic` on the BIR VM.
 namespace std.sync;
 
 /// How often [[std.rt.sem_acquire_or_cancelled]] looks for a cancel inside an `@export` frame, where no
 /// cancel can wake it. (fork:fiber)
 priv const SEM_EXPORT_LOOK_NS: u64 = 50_000_000u64;
+
+/// Maximum duration of a single native park call on the 32-bit `seq` word so a thread suspended
+/// across an exact `2^32` wrap re-checks `permits` and `poison` instead of sleeping forever.
+priv const SEM_WRAP_SLICE_NS: u64 = 50_000_000u64;
 
 /// Unfair counting and weighted semaphore tracking available `u64` permits inline.
 pub struct Semaphore {
@@ -192,20 +197,56 @@ priv fn sem_wait_timed_vm(s: Semaphore, n: u64, timeout_ns: u64) -> bool {
     }
 }
 
+/// Advances a native `Semaphore.acquire_timeout` budget after a step that served `slept_ns` and
+/// returns `(next_budget, next_step, nap_ns)`, clamping `next_step` to [[SEM_WRAP_SLICE_NS]].
+/// `next_step == 0` means the budget is exhausted; a non-zero `nap_ns` asks the caller to take a
+/// bounded backoff nap after repeated zero-sleep returns on a stalled clock.
+@overflow(trap)
+priv fn sem_wait_next_step(budget: WaitBudget, now: u64, slept_ns: u64) -> (WaitBudget, u64, u64) {
+    let next = wait_budget_charge(budget, now, slept_ns)
+    let rem = wait_budget_rem(next)
+    if rem == 0 { return (next, 0, 0) }
+    let nap = wait_stalled_nap_ns(next)
+    let step = std.num.min(rem, SEM_WRAP_SLICE_NS)
+    (next, step, nap)
+}
+
 @cold
-priv fn sem_wait_timed_native(s: Semaphore, n: u64, deadline: u64) -> bool {
-    let seq_addr: u64 = atomic_addr_of(s.seq);
-    let _ = s.waiters.fetch_add(1u64, Ordering.SeqCst);
+priv fn sem_wait_timed_native(s: Semaphore, n: u64, timeout_ns: u64, start: u64) -> bool {
+    let seq_addr = atomic_addr_of(s.seq)
+    let _ = s.waiters.fetch_add(1, .SeqCst)
     defer {
-        let _ = s.waiters.fetch_sub(1u64, Ordering.SeqCst);
+        let _ = s.waiters.fetch_sub(1, .SeqCst)
     }
-    loop {
-        let seq: u32 = s.seq.load(Ordering.Acquire);
-        fence(Ordering.SeqCst);
+    loop (budget = wait_budget_start(timeout_ns, start), slept: u64 = 0, waited = false) {
+        let seq = s.seq.load(.Acquire)
+        fence(.SeqCst)
         if s.try_acquire(n) { break true }
-        let now: u64 = std.rt.monotonic_ns();
-        if now >= deadline { break false }
-        std.rt.park_point(seq_addr, seq, .Some(deadline - now)); // fork:fiber
+        let now = std.rt.monotonic_ns()
+        // Before the first park, debit only real forward clock progress from the initial attempt so
+        // an unchanged reading does not count as a stalled zero-sleep return.
+        let (next, step, nap) = if waited || (start != 0 && now > start) {
+            sem_wait_next_step(budget, now, slept)
+        } else {
+            (budget, std.num.min(wait_budget_rem(budget), SEM_WRAP_SLICE_NS), 0u64)
+        }
+        if step == 0 { break false }
+        // fork:fiber: a parked task takes no turn before its deadline. The slices bound a wrap of `seq` for a thread.
+        let step = if std.rt.fiber_on() { wait_budget_rem(next) } else { step }
+        if nap != 0 {
+            // Park on a private, never-woken word via `park_point` so `PoolTasks` hands off its
+            // runnable token and the call stays behind the VM-fiber and capability boundary.
+            let nap_word = Atomic.new<u32>(0)
+            std.rt.park_point(atomic_addr_of(nap_word), 0, .Some(nap))
+            continue(next, nap, true)
+        }
+        std.rt.park_point(seq_addr, seq, .Some(step))
+        // `park_point` returns with `seq` unchanged after serving `step` or observing a clock
+        // advance (which `WaitBudget` charges instead), modulo an exact `2^32` wrap of `seq` or a
+        // catch-up jump after a prior stall. A changed `seq` may have woken immediately, so charge
+        // 0 and let `WaitBudget` bound a stalled-clock storm.
+        let served = if s.seq.load(.Acquire) == seq { step } else { 0 }
+        continue(next, served, true)
     }
 }
 
@@ -214,7 +255,7 @@ priv fn sem_wait_timed_native(s: Semaphore, n: u64, deadline: u64) -> bool {
 ///
 /// Parks via [[std.rt.park_point]] on contention so `PoolTasks` releases its runnable token.
 /// Under native `Tasks.Deterministic`, `fork` runs inline; use `PoolTasks` or `Tasks.Deterministic`
-/// on the BIR VM for cooperating callers (see `docs/design/memory.md`). Raw acquisitions are not
+/// on the BIR VM for cooperating callers. Raw acquisitions are not
 /// guarded across caller traps; use [[Semaphore.with_permit]] inside trap-recoverable `@export`
 /// boundaries. Cancelling the caller's scope does not end the wait; see [[Semaphore.acquire_cancel]]. (fork:fiber)
 @inline
@@ -267,13 +308,12 @@ pub fn Semaphore.acquire_timeout(s: Semaphore, n: u64, timeout: std.time.Duratio
     if timeout.ns <= 0 { return s.try_acquire(n) }
     std.rt.fiber_budget_tick(); // fork:fiber
     let timeout_ns: u64 = timeout.ns.to_u64();
-    // On native targets, capture the monotonic deadline before the first lock-free attempt so
+    // On native targets, capture the monotonic baseline before the first lock-free attempt so
     // preemption or CAS contention during that attempt counts against the caller's budget.
     if std.perf.steps() == 0u64 && std.os.target_os() != 3u8 {
-        let start: u64 = std.rt.monotonic_ns();
-        let deadline: u64 = std.rt.add_sat_u64(start, timeout_ns);
+        let start = std.rt.monotonic_ns()
         if s.try_acquire(n) { return true }
-        return sem_wait_timed_native(s, n, deadline)
+        return sem_wait_timed_native(s, n, timeout_ns, start)
     }
     if s.try_acquire(n) { return true }
     if std.rt.fibers_active() {
@@ -281,9 +321,7 @@ pub fn Semaphore.acquire_timeout(s: Semaphore, n: u64, timeout: std.time.Duratio
     }
     // On WASM, `park_u32_timeout` returns immediately and `monotonic_ns` stays 0.
     if std.os.target_os() == 3u8 { return false }
-    let start: u64 = std.rt.monotonic_ns();
-    let deadline: u64 = std.rt.add_sat_u64(start, timeout_ns);
-    sem_wait_timed_native(s, n, deadline)
+    sem_wait_timed_native(s, n, timeout_ns, std.rt.monotonic_ns())
 }
 
 /// Releases `n` permits back to `s` (`n == 0` is a no-op) and wakes all waiting callers when at

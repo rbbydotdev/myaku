@@ -22,9 +22,9 @@
 ///   call, and every module needs its declaration and one module its definition.
 namespace compiler;
 
-/// The assembly of [[tls_addr_call]]: the variable's offset from the thread pointer, plus the thread
+/// The assembly of [[rt_tls_addr_call]]: the variable's offset from the thread pointer, plus the thread
 /// pointer. A linker turns the first instruction into a constant load when it links a program.
-priv const TLS_ADDR_FRESH_X64: str = "call ptr asm \"movq $${1:c}@GOTTPOFF(%rip), $$0\\0Aaddq %fs:0, $$0\", \"=r,s,~{dirflag},~{fpsr},~{flags}\"(ptr "
+pub const TLS_ADDR_FRESH_X64: str = "call ptr asm \"movq $${1:c}@GOTTPOFF(%rip), $$0\\0Aaddq %fs:0, $$0\", \"=r,s,~{dirflag},~{fpsr},~{flags}\"(ptr "
 
 /// Whether an image of `mode` for `target` reads thread-local addresses in the fresh form.
 /// Tasks change threads on x86-64 Linux only. An image that is loaded into a running process keeps
@@ -34,21 +34,14 @@ pub fn tls_addr_fresh(mode: RtMode, target: LlvmTarget) -> bool {
     target is LlvmTarget.X86_64Linux && (mode is RtMode.Program || mode is RtMode.HostExport)
 }
 
-/// The right-hand side of an instruction that yields the address of the thread-local `sym`
-/// (with its `@`) on the thread that runs the instruction. Use the result before the next call.
-pub fn tls_addr_call(mode: RtMode, target: LlvmTarget, sym: str) -> str {
-    if tls_addr_fresh(mode, target) { "$TLS_ADDR_FRESH_X64$sym) nounwind memory(read)" }
-    else { "call ptr @llvm.threadlocal.address.p0(ptr $sym)" }
-}
-
 /// The start of a read of a thread-local's address, as a template writes it. A `declare` of the
 /// intrinsic does not match: it has no `call`.
 priv const TLS_ADDR_READ: str = "call ptr @llvm.threadlocal.address.p0(ptr @"
 
-/// Puts every read of a thread-local's address in finished LLVM text into the form [[tls_addr_call]]
+/// Puts every read of a thread-local's address in finished LLVM text into the form [[rt_tls_addr_call]]
 /// gives. The runtime, a program's entry, `@export` wrappers and callback trampolines are written
 /// from fixed text in many files; one pass over the result cannot miss a template, where a call of
-/// [[tls_addr_call]] in each could.
+/// [[rt_tls_addr_call]] in each could.
 ///
 /// It changes how an address is read, not where. A template that uses an address after a call
 /// still has to read it again there: `tools/fork/tls-audit.txt` has a line for each.
@@ -58,7 +51,7 @@ pub fn tls_text_fresh(mut text: str, mode: RtMode, target: LlvmTarget) {
     let out: str = str_cap_seed(text.len + parts.len() * 64u64, parts[0])
     for i in 1..parts.len() {
         let end: u64 = std.text.find(parts[i], ")") ?? 0u64
-        out.push(tls_addr_call(mode, target, "@${parts[i][0..end]}"))
+        out.push(rt_tls_addr_call(mode, target, "@${parts[i][0..end]}"))
         out.push(parts[i][(end + 1u64)..parts[i].len])
     }
     text = out

@@ -151,7 +151,8 @@ test "in a cancelled scope a ready read still answers and a wait fails at once" 
             (sent, first, second, third, std.rt.monotonic_ns() - t0)
         }
         assert sent && first == 3 && second == .Cancelled && third == .Cancelled
-        assert took < 15_000_000
+        // A thread waits up to 20 ms in each of the two before it looks.
+        assert took < if std.rt.fiber_gate() { 15_000_000 } else { 100_000_000 }
     }
 }
 

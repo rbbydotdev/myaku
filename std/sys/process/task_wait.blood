@@ -3,13 +3,6 @@
 /// descriptor instead. A child's exit has one too, its pidfd, readable once it ended. (fork:fiber)
 namespace std;
 
-@target(os = "linux")
-priv shareable extern service PidfdSys {
-    fn pidfd_open(nr: i64, ...pid: i64, flags: i64) -> i64 = "syscall";
-}
-
-/// `SYS_pidfd_open` on every Linux architecture.
-priv const PIDFD_OPEN: i64 = 434;
 /// What a wait sleeps when it has nothing to park on.
 priv const TASK_WAIT_NAP_NS: u64 = 1_000_000;
 
@@ -28,7 +21,7 @@ priv fn task_wait_left(end: Option<u64>) -> u64 {
 /// kernel without the call (Linux before 5.3), where the waits below look every now and then instead.
 priv fn task_pidfd(pid: i32) -> i32 {
     if !(std.os.target() is .Linux) { return -1 }
-    let fd = provide { PidfdSys } { PidfdSys.pidfd_open(PIDFD_OPEN, pid.to_i64(), 0).to_i32() }
+    let fd = provide { PidfdSys } { (PidfdSys.pidfd_open(LINUX_SYS_PIDFD_OPEN, pid.to_i64(), 0) ?? -1).to_i32() }
     // Its number may be one that foreign code closed, which the schedulers would still take for watched.
     std.rt.fiber_fd_forget(fd)
     fd

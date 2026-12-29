@@ -39,5 +39,5 @@ What code may no longer assume once tasks move between cores: [`tools/fork/READM
 - **Slow at very large bursts:** starting or waking 100,000 tasks at once, and message passing between tasks. See [BENCHMARKS.md](BENCHMARKS.md).
 - **A `scope` inside a `with_deadline` or `with_cancel` block that itself sits in a `scope` of the same function does not hear the deadline.** Put the block in a function of its own.
 - **About 20 of the standard library's own tests fail on the runtime.** Each is listed with its reason in `tools/fork/failing-on-*.txt`.
-- **Based on Blood 0.0.19** (commit `f8bd5f6`, December 22, 2026). Blood has moved on since, and Myaku will not follow. Blood's own warnings apply here too: its ownership checker has known gaps, and its cryptography and TLS are unaudited.
+- **Based on Blood 0.0.23** (commit `f3fc22c`, December 25, 2026). Blood's own warnings apply here too: its ownership checker has known gaps, and its cryptography and TLS are unaudited.
 - **Nothing here has been audited or run in production.**

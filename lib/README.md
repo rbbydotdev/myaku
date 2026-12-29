@@ -109,7 +109,7 @@ item. A larger one, with 13 arms and guards, is in [`examples/worker_loop`](exam
 ## What you need
 
 - Linux on x86-64, and LLD (`ld.lld`) on your `PATH`: Blood links with it.
-- **Blood 0.0.19 with a patched standard library.** The patch lets Blood's own tasks run on small stacks
+- **Blood 0.0.23 with a patched standard library.** The patch lets Blood's own tasks run on small stacks
   ("cheap tasks", `std.tasks.FiberTasks`) instead of one OS thread each. It comes with a few changes to the
   compiler. Myaku uses no syntax that only the changed compiler accepts.
 
@@ -124,7 +124,7 @@ export PATH="/path/to/toolchain:$PATH"
 
 The build takes a few minutes and up to 12 GB of memory.
 
-**Myaku does not work with the standard library of Blood 0.0.19 as it is released.** The library, its tests
+**Myaku does not work with the standard library of Blood 0.0.23 as it is released.** The library, its tests
 and the example name functions that only the patched one has, such as `std.tasks.checkpoint`. That is so with a
 thread per task as well.
 

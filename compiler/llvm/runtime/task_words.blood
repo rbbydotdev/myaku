@@ -7,8 +7,8 @@
 /// link with such a compiler.
 namespace compiler;
 
-/// Where the root block keeps the address: a word only Darwin uses. `std/rt/fiber.blood` reads it there.
-pub const TASK_WORDS_ROOT: u64 = std.rt.ROOT_ULOCK_FP
+/// Where the root block keeps the address: a word only Windows uses otherwise. `std/rt/fiber.blood` reads it there.
+pub const TASK_WORDS_ROOT: u64 = std.rt.ROOT_WIN_ARGS_CACHE
 
 /// Whether a runtime unit for `target` has the function. Stackful tasks run on x86-64 Linux only.
 pub fn has_task_words(target: LlvmTarget) -> bool { target is LlvmTarget.X86_64Linux }

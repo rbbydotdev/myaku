@@ -243,7 +243,7 @@ priv fn fiber_workers_wanted() -> u64 {
     let asked = rt_atomic_load_u64(fiber_shared(), FG_CONFIGURED)
     let given = if asked != 0u64 { asked } else { fiber_env_number("BLOOD_FIBER_WORKERS=") }
     if given != 0u64 { return std.num.min<u64>(given, FIBER_WORKERS_MAX) }
-    let quota = cgroup_cpu_quota_cpus()
+    let quota = cgroup_limits(.PidsAndCpu).1
     let cpus = cpu_count()
     std.num.min<u64>(if quota != 0u64 && quota < cpus { quota } else { cpus }, FIBER_WORKERS_MAX)
 }

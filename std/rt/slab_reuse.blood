@@ -28,7 +28,7 @@ priv const SLAB_SHARED_SPINS: u64 = 64u64
 /// How many blocks a slab of class `k` has.
 @inline(always)
 @overflow(wrap)
-priv fn slab_capacity(k: u64) -> u64 { (SLAB_BYTES - SLAB_HEADER) >> (5u64 + k) }
+priv fn slab_capacity(k: u64) -> u64 { (SLAB_BYTES - SLAB_HEADER) >> slab_shift(k) }
 
 /// The blocks a slab of class `k` must have to give before anybody collects or shares it: a quarter.
 @inline(always)
@@ -57,7 +57,7 @@ priv fn slab_collect_due(s: u64, k: u64) -> bool { rt_atomic_load_u64(s, SLAB_RE
 priv fn slab_collect(s: u64, k: u64) -> bool {
     let counted: u64 = rt_atomic_load_u64(s, SLAB_REMOTE)
     if counted == 0u64 { return false }
-    let words: [u64; 8] = [0u64; 8]
+    let words: [u64; 16] = [0u64; 16]
     let marked: u64 = 0u64
     for w: u64 in 0..SLAB_BITS_WORDS {
         words[w] = rt_atomic_load_u64(s, SLAB_RFREED + (w << 3u64))
@@ -79,7 +79,7 @@ priv fn slab_collect(s: u64, k: u64) -> bool {
         loop (left: u64 = got) {
             if left == 0u64 { break }
             let bit: u64 = 63u64 - std.u64.leading_zeros(left)
-            let block: u64 = s + SLAB_HEADER + (((w << 6u64) + bit) << (5u64 + k))
+            let block: u64 = s + SLAB_HEADER + (((w << 6u64) + bit) << slab_shift(k))
             rt_store_u64(block, 0u64, cache_encode_link(block, free))
             free = block
             continue(left ^ (1u64 << bit))

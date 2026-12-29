@@ -1,5 +1,5 @@
 /// The stamp of the reload rule: what tells a running program, and a tool that reads the file, that every
-/// thread-local address in it is read anew after a call ([[compiler.tls_addr_call]]).
+/// thread-local address in it is read anew after a call ([[compiler.rt_tls_addr_call]]).
 ///
 /// The scheduler of [[std.tasks.FiberTasks]] may hand a started task to another OS thread only in such a program.
 /// The standard library cannot know which compiler built it, so the compiler writes it down: an ELF note named

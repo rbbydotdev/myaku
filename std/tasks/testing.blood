@@ -48,7 +48,7 @@ pub fn recorded_schedule() -> Schedule { Schedule { choices: std.rt.fiber_det_ch
 
 /// Runs the tasks of this thread from now on in the order of `s` in place of a seed's, with a clock that
 /// starts where the recorded one did. Past its end, or once it does not fit, the oldest task goes first.
-pub fn replay_schedule(s: Schedule) { std.rt.fiber_det_start(std.rt.fiber_seed_config(0), s.choices, false) }
+pub fn replay_schedule(s: Schedule) { std.rt.fiber_det_start(std.rt.fiber_seed_config(0), s.choices.clone(), false) }
 
 /// Whether a replay met a choice it could not follow: the program is not the one recorded.
 pub fn schedule_diverged() -> bool { std.rt.fiber_det_choices().1 }

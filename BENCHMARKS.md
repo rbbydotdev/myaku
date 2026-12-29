@@ -21,7 +21,7 @@ Each program was built twice from one source: with stock Blood 0.0.25, and with 
 - **Computation gains nothing.** The same binary measured 0.96 times as fast on the runtime as on threads.
 - **A busy machine costs Myaku, not Blood.** With 27 to 33 of the 48 cores busy with other jobs, the web server reached 74,000 to 106,000 requests/s. Blood's number does not move, because its limit is its 254 threads and not the processor.
 - **Why 254:** Blood's thread pool runs at most `max(256, 16 × cores)` tasks at a time; the rest stand in line.
-- **Against Blood 0.0.19,** the release Myaku is built on, the rows are the same within noise except memory: there a waiting thread cost 95 KB of its own.
+- **Against Blood 0.0.19,** the release Myaku was built on when this was measured, the rows are the same within noise except memory: there a waiting thread cost 95 KB of its own.
 - **Myaku was ahead of Go in the web server test, 1.2 times.** One small server does not show that Myaku is faster than Go, and the next table shows where it is not.
 
 ## Against Go and Tokio
