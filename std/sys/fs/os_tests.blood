@@ -417,8 +417,6 @@ priv fn fs_os_list_virtual() needs { std.sys.Fs } fails { std.sys.IoError } {
     }
 }
 
-}
-
 test "std.os.physical_path resolves files, dirs, symlinks, dot segments, and errors" {
     assert std.os.STATX_BTIME == 0x800
     if std.os.target() is .Wasm { return }
