@@ -863,6 +863,22 @@ test "a call that gets no helper thread runs on its scheduler, which is counted 
     }
 }
 
+@timeout(ms: 8000)
+test "a file call that gets no helper thread is made once, where it stands" {
+    if !std.rt.fiber_gate() { return }
+    provide { std.sys.Host, PoolTasks } {
+        let found = scope {
+            std.rt.fiber_block_refuse(true)
+            let t = fork { (std.sys.Fs.read("/proc/self/stat") ?? []).len() > 0 }
+            let found = t.join_ok()
+            std.rt.fiber_block_refuse(false)
+            found
+        }
+        assert found
+        assert std.rt.fiber_block_count(std.rt.FG_BLOCK_STUCK) == 1
+    }
+}
+
 /// How long a call in the line of `class` waits for a helper thread the host does not give, until its scheduler makes it, ns.
 priv fn blocking_test_alone(class: u64) -> u64 needs { Tasks } {
     std.rt.fiber_blocking_as(class) { () }

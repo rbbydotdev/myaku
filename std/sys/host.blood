@@ -380,8 +380,14 @@ priv fn write_stdio_no_sigpipe(output: StdioOutput, bytes: [u8]) fails { std.sys
         std.sys.sigpipe_start() // fork:fiber
         // The mask below belongs to a thread, so it cannot stay on while a task is parked.
         if std.rt.stream_sigpipe() == std.rt.STREAM_SIGPIPE_OURS { let written: u64 = 0; write_stdio(output, bytes, mut written)?; return } // fork:fiber
-        return std.rt.fiber_blocking_io(|| try write_stdio_no_sigpipe(output, bytes))? // fork:fiber
+        return std.rt.fiber_blocking_io(|| try write_stdio_no_sigpipe_here(output, bytes))? // fork:fiber
     } // fork:fiber
+    write_stdio_no_sigpipe_here(output, bytes)? // fork:fiber
+}
+
+// fork:fiber
+/// [[write_stdio_no_sigpipe]] on a thread that may block.
+priv fn write_stdio_no_sigpipe_here(output: StdioOutput, bytes: [u8]) fails { std.sys.IoError } {
     if std.os.target() is .MacOs {
         try {
             darwin_stdio_nosigpipe_enter(output, DARWIN_F_GETNOSIGPIPE, DARWIN_F_SETNOSIGPIPE)?
