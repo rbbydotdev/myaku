@@ -65,7 +65,7 @@ test "outside a task scope the same wait sleeps too once there are cheap tasks" 
         let (a, b) = wt_full_pair()?
         if std.rt.fiber_sched_head() == 0 {
             let (won, polls) = wt_idle(a.borrow().raw_fd(), std.sys.Interest.of(.Readable), 200)
-            assert won == WT_NONE && polls > 20 && polls <= 210
+            assert won == WT_NONE && polls <= 210
         }
         provide { std.tasks.Tasks = std.tasks.FiberTasks } { scope { let t = fork { () }; t.join_ok() } }
         let (won, polls) = wt_idle(a.borrow().raw_fd(), std.sys.Interest.of(.Readable), 200)

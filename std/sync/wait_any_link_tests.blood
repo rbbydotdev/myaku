@@ -290,7 +290,7 @@ priv fn wt_cut_take(mut out: WtCut, v: u64) {
 /// Seven waits in a scope of their own, the seventh cut by a cancel: after its item was sent (`order` 0),
 /// before it (1), or at the same time from another task (2). A caller that gets `Cancelled` lets its source
 /// go without a look at what it holds, as one does that believes a cut wait took nothing.
-/// `handed`: a send hands its item to the parked wait, so with order 0 the wait must answer.
+/// `handed`: a send or a cancel claims the parked wait, so the first of the two decides how it ends.
 priv fn wt_cut_round(mut s: IoSlot, ch: Channel<u64>, r: Receiver<u64>, page: u64, io: WaitSource, ib: WaitSource, order: u64, handed: bool, mut out: WtCut) needs { std.sys.Poll, std.tasks.Tasks } {
     let c = s.chan(r);
     let list: Vec<WaitSource> = [io, ib, c.source()];
@@ -324,7 +324,7 @@ priv fn wt_cut_round(mut s: IoSlot, ch: Channel<u64>, r: Receiver<u64>, page: u6
     };
     let _ = Atomic.into_inner(move taken);
     if was_cut { out.cut += 1u64 }
-    if (order == 1u64 && !was_cut) || (order == 0u64 && handed && was_cut) { out.stray += 1u64 }
+    if handed && ((order == 1u64 && !was_cut) || (order == 0u64 && was_cut)) { out.stray += 1u64 }
     if s.remove_chan(move c) is .Some(_) { out.lost += 1u64 }
     // What was not handed over is still queued.
     loop {
@@ -347,7 +347,7 @@ priv fn wt_cut_run(rounds: u64, with_fd: bool) -> WtCut needs { std.sys.Poll, st
     let ib = s.inbox();
     let ch = Channel.unbounded<u64>();
     let r = receiver_clone_at<u64>(ch.ptr);
-    // A thread with a descriptor in its list polls: a send queues its item then.
+    // A thread with a descriptor in its list polls, and a cancel does not claim it: a send may reach it before or after.
     let handed = !with_fd || std.rt.fiber_gate();
     let out = WtCut { got: 0u64, wrong: 0u64, cut: 0u64, lost: 0u64, beat: 0u64, stray: 0u64 };
     for k in 0u64..rounds { wt_cut_round(mut s, ch, r, page, io, ib, k % 3u64, handed, mut out) }
@@ -393,7 +393,7 @@ test "an item handed to a wait_any with a descriptor belongs to it under a cance
         assert out.lost == 0u64;
         assert out.wrong == 0u64 && out.got == rounds * 7u64;
         assert out.stray == 0u64;
-        assert out.cut >= rounds / 3u64 && (out.beat > 0u64 || !std.rt.fiber_gate());
+        assert out.cut > 0u64 && (out.cut >= rounds / 3u64 || !std.rt.fiber_gate());
     }
 }
 

@@ -17,6 +17,12 @@ END {
             job = call; sub(/^.*, /, "", job); sub(/\)$/, "", job)
             line[i] = substr(line[i], 1, RSTART - 1) "std.tasks.run_workers(" jobs ".len(), { i => " job "(" jobs "[i]) })" substr(line[i], RSTART + RLENGTH)
         }
+        if (match(line[i], /std\.tasks\.par_map\([a-z]+\.view_of\(\)\) \{ [a-z]+ => /)) {
+            call = substr(line[i], RSTART, RLENGTH)
+            jobs = call; sub(/^[^(]*\(/, "", jobs); sub(/\..*/, "", jobs)
+            job = call; sub(/^.*\{ /, "", job); sub(/ => $/, "", job)
+            line[i] = substr(line[i], 1, RSTART - 1) "std.tasks.run_workers(" jobs ".len()) { " job "_i => let " job " = " jobs "[" job "_i]; " substr(line[i], RSTART + RLENGTH)
+        }
         print line[i]
     }
 }

@@ -231,6 +231,8 @@ priv fn sem_wait_timed_native(s: Semaphore, n: u64, timeout_ns: u64, start: u64)
             (budget, std.num.min(wait_budget_rem(budget), SEM_WRAP_SLICE_NS), 0u64)
         }
         if step == 0 { break false }
+        // fork:fiber: a parked task takes no turn before its deadline. The slices bound a wrap of `seq` for a thread.
+        let step = if std.rt.fiber_on() { wait_budget_rem(next) } else { step }
         if nap != 0 {
             // Park on a private, never-woken word via `park_point` so `PoolTasks` hands off its
             // runnable token and the call stays behind the VM-fiber and capability boundary.

@@ -586,6 +586,22 @@ priv fn wait_fire(claim_a: u64, firing_a: u64, poll_cell: u64) {
     let _ = std.rt.atomic_fetch_sub_at<u32>(firing_a, 1, .Release)
 }
 
+// fork:fiber
+/// How a wait with a descriptor ends when its scope is cancelled. A send may have moved an item into a source while
+/// the wait polled, and an item handed to a wait is its answer.
+@cold
+priv fn wait_cut(s: IoSlot, sources: [WaitSource]) -> WaitOutcome {
+    for i in 0u64..sources.len() {
+        if io_slot_find(s, sources[i]) is .Some(slot) {
+            let r = s.rows[slot];
+            if r.kind == WAIT_KIND_CHAN && std.rt.atomic_load_at<u32>(r.cell + ARM_HELD, .Acquire) != 0 {
+                return .Won { i: i.to_u32() }
+            }
+        }
+    }
+    .Cancelled
+}
+
 /// A list with a descriptor: probe every source, then wait in the slot's readiness queue until
 /// the earliest timer or deadline, latch what it reports, and repeat. A full batch of events
 /// for descriptors outside the list is followed at once by more non-waiting polls (enough
@@ -620,7 +636,7 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
         // Cancellation first, so a signal sent after the cancel stays pending for a later wait. The
         // state read here also picks the kernel wait's cap below.
         let st = std.rt.cancel_scope_state()
-        if st == std.rt.CANCEL_SCOPE_CANCELLED { break .Cancelled }
+        if st == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) }
         let raw_now = if !need_clock { 0 } else if polled { wait_clock_ns() } else { init_now }
         let next_budget = time_budget
         let now = raw_now
@@ -645,13 +661,13 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
             }
         }
         if polled && wait_scan_now(mut s, sources, dl, need_clock, now).ready is .Some(i) {
-            if i == WAIT_READY_CANCELLED { break .Cancelled }
+            if i == WAIT_READY_CANCELLED { break wait_cut(s, sources) }
             break .Won { i }
         }
         let expired = match dl { .Some(d) => now >= d, .None => false }
         if expired || (wasm && polled) {
             // A cancel that landed since the check above still beats the deadline.
-            if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_CANCELLED { break .Cancelled }
+            if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) }
             break .NoWinner
         }
         let cap: Option<u64> = if mixed || st == std.rt.CANCEL_SCOPE_LIVE {
@@ -683,7 +699,7 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
             // claim for the relative backoff `slice`, then let the scan choose in list order.
             let limit = WaitParkLimit.Backoff { max_ns: slice, outer: next_budget }
             let parked = wait_parked(mut s, sources, until, limit, scan)
-            if parked.outcome is .Cancelled { break .Cancelled }
+            if parked.outcome is .Cancelled { break wait_cut(s, sources) }
             next_budget = parked.outer
             (io_slot_poll(mut s, .Some(0))?.events, parked.pending_ns)
         } else if poll_cell != 0 {
