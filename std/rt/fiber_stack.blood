@@ -82,6 +82,8 @@ priv const FIBER_KEEP_PAUSE_NS: u64 = 1_000_000u64;
 
 // Scheduler words, 768 to 1023: the switch code, then the hot lists, one word a class, linked by `FB_QNEXT`.
 priv const FS_CODE: u64 = 768u64;
+/// The host's `blood_stack_leave`, `0` where the switch is machine code ([[fiber_host_code]]). One of the spare words.
+priv const FS_LEAVE: u64 = 464u64;
 priv const FS_HOT: u64 = 776u64;
 /// Two `u32`: how many are on the hot lists, and how many may be.
 priv const FS_HOT_LEN: u64 = 808u64;
@@ -183,6 +185,17 @@ priv fn fiber_map(bytes: u64) -> u64 {
     if at > 0xFFFF_FFFF_FFFF_F000u64 { 0u64 } else { at }
 }
 
+/// The switch of a host that switches stacks itself, `0` where there is none and the machine code below is used. Such
+/// a host has no page to write code into: WebAssembly, where the host keeps each stack and switches with JSPI. It
+/// names two functions with the arguments of the switch below:
+/// - `blood_stack_switch(save_sp, load_sp)` stores the stack pointer at `save_sp`, runs the stack saved as `load_sp`
+///   and returns when this stack is switched to again. A stack that never ran is the frame of [[fiber_stack_frame]]:
+///   the host calls the function at `+24` with the word at `+32`.
+/// - `blood_stack_leave(0, load_sp)` runs the stack saved as `load_sp` and never returns. A task that has ended calls
+///   it, so that the host can free the stack it keeps for the task ([[FS_LEAVE]]).
+@cold
+priv fn fiber_host_code(name: str) -> u64 { provide { std.rt.RtSys } { std.rt.RtSys.dlsym(0u64, name) } }
+
 /// Writes the stack switch and the first-run stub into a page and makes it executable.
 /// `switch(save_sp, load_sp)`: push rbp rbx r12-r15, save mxcsr and the x87 control word, store
 /// rsp, load rsp, restore, ret. The stub at +56 is `mov rdi, r12; call r13; ud2`.
@@ -206,7 +219,9 @@ priv fn fiber_code_page() -> u64 {
 /// own stack is in use.
 @overflow(wrap)
 priv fn fiber_stack_init(s: u64) {
-    fb_set(s, FS_CODE, fiber_code_page())
+    let host = fiber_host_code("blood_stack_switch")
+    fb_set(s, FS_CODE, if host != 0u64 { host } else { fiber_code_page() })
+    fb_set(s, FS_LEAVE, if host != 0u64 { fiber_host_code("blood_stack_leave") } else { 0u64 })
     fb_set(s, FS_EPOCH, 1u64)
     if false { let _ = fiber_idle_entry(0u64) }
     let len = fiber_class_bytes(FIBER_CLASS_USUAL) + FIBER_PAGE
@@ -280,7 +295,8 @@ priv fn fiber_class_default() -> u64 {
     if forks != 0u64 { forks - 1u64 } else { fiber_class_usual() }
 }
 
-/// The process's class: `BLOOD_FIBER_STACK_KIB`, or 256 KiB.
+/// The process's class: `BLOOD_FIBER_STACK_KIB`, or 256 KiB. 64 KiB where the host keeps the calls of a stack itself
+/// ([[fiber_host_code]]): the memory then holds only the variables whose address is taken.
 @inline
 @overflow(wrap)
 priv fn fiber_class_usual() -> u64 {
@@ -292,7 +308,7 @@ priv fn fiber_class_usual() -> u64 {
 @overflow(wrap)
 priv fn fiber_class_read() -> u64 {
     let kib = fiber_env_number("BLOOD_FIBER_STACK_KIB=")
-    let class = if kib == 0u64 { FIBER_CLASS_USUAL } else { fiber_class_for(kib) }
+    let class = if kib != 0u64 { fiber_class_for(kib) } else if fiber_host_code("blood_stack_switch") != 0u64 { 0u64 } else { FIBER_CLASS_USUAL }
     std.rt.atomic_store_at<u64>(fiber_shared() + FG_CLASS, class + 1u64, std.sync.Ordering.SeqCst)
     class
 }

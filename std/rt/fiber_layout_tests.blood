@@ -65,7 +65,7 @@ test "no two files keep the same word of a scheduler's page" {
         (FS_DUE_TASK, 8), (FS_DUE_HEAD, 8), (FS_DUE_TAIL, 8), (FS_DUE_IDLE, 8), (FS_ENDED, 8), (FS_POSTED, 8),
         (FS_POLLS, 8), (FS_RETURNED, 8), (FS_IDLE, 4), (FS_SEARCH, 8), (FS_FRESH_LOCK, 8), (FS_FRESH_HEAD, 24),
         (FS_POSTS, 8), (FS_RECEIVED, 8), (FS_KICKS, 8), (FS_SLEEPS, 8),
-        (FS_STEALS, 8), (FS_STARTS, 8), (FS_EPOLL, 8), (FS_EVENTS, 8), (FS_ACCEPTS, 8), (FS_SPARE_NEXT, 8), (FS_POLL_ENDS, 8),
+        (FS_STEALS, 8), (FS_STARTS, 8), (FS_LEAVE, 8), (FS_EPOLL, 8), (FS_EVENTS, 8), (FS_ACCEPTS, 8), (FS_SPARE_NEXT, 8), (FS_POLL_ENDS, 8),
         (FS_CODE, 8), (FS_HOT, FIBER_CLASSES * 8), (FS_HOT_LEN, 4), (FS_HOT_MOST, 4), (FS_ASKED, 8), (FS_GIVEN, 8), (FS_RAN, 8), (FS_LOOK, 8),
         (FS_EPOCH, 8), (FS_KEEPER, 8), (FS_KEEPING, 8), (FS_LOOK_AT, 8), (FS_BACK, 8), (FS_STACKS, 8), (FS_UNMAPS, 8),
         (FS_SHARED, 8), (FS_UNSHARED, 8), (FS_TRIMS, 8), (FS_UNCUT, FIBER_CLASSES * 16), (FS_DEAF_AT, 8), (FS_DEAF, 8), (FS_TURNS, 256), (FS_DELAYS, 256), (FS_NOW, 8), (FS_DET, 8),
