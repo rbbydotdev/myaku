@@ -301,7 +301,7 @@ priv fn io_wait_within_posix(
             parked = true
         }
         if out_fd >= 0 || err_fd >= 0 {
-            let step_ns: u64 = if parked { 0u64 } else { io_wait_step_ns(budget_rem, call_rem, RUN_EXIT_POLL_NS) }
+            let step_ns: u64 = if parked { 0u64 } else { io_wait_step_ns(budget_rem, call_rem, RUN_EXIT_POLL_NS) } // fork:fiber
             let target_fd: i32 = if out_fd >= 0 { out_fd } else { err_fd }
             let sibling_fd: i32 = if out_fd >= 0 { err_fd } else { -1i32 }
             let step_end: u64 = pipe_deadline_from(now, step_ns)
@@ -323,7 +323,7 @@ priv fn io_wait_within_posix(
             if sibling_ready {
                 io_step_read_stream(mut poller, mut child.err, mut scratch, mut err_bytes, program, discard)?
             }
-        } else if !parked {
+        } else if !parked { // fork:fiber
             let step_ns: u64 = io_wait_step_ns(budget_rem, call_rem, IO_CANCEL_SLICE_NS)
             if exit_waiter is .Unopened {
                 let child_pid: i32 = match child.phase {

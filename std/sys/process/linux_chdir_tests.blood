@@ -243,7 +243,7 @@ test "linux_fork_exec_in_dir spawns in cwd without mutating parent cwd and repor
         s_child.actions_live = true;
         assert std.sys.ProcSys.actions_dup(mut s_child.actions, raw_of(s_child.out.write), 1i32) == 0i32
         let s_pid: std.sys.SpawnPid = std.sys.SpawnPid { value: 0 };
-        let s_rc: i32 = spawn_in(mut s_pid, "/bin/sh", s_child.actions, SpawnGroup.Masked { mask }, probe_argv, probe_env, .None);
+        let s_rc: i32 = spawn_in(mut s_pid, "/bin/sh", s_child.actions, SpawnGroup.Masked { mask }, probe_argv, probe_env, .None); // fork:fiber
         close_actions(mut s_child);
         assert s_rc == 0i32 && s_pid.value > 0i32
         close_write(mut s_child.out);

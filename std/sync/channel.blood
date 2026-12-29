@@ -2266,7 +2266,7 @@ priv fn chan_fibers_on() -> bool { std.rt.fibers_active() }
 /// Parks a VM fiber on `not_empty` until `timer` fires (`Timeout`) or its scope is cancelled (`Closed`).
 priv fn chan_park_fiber(a: ChanAddrs, seq: u32, timer: u64) -> std.Result<(), RecvTimeoutError> {
     let node = std.rt.cancel_wait_futex_node(a.ne);
-    if !std.rt.cancel_poll_arm(node) { std.rt.cancel_notice(); return std.Result<(), RecvTimeoutError>.Err { error: RecvTimeoutError.Closed } }
+    if !std.rt.cancel_poll_arm(node) { std.rt.cancel_notice(); return std.Result<(), RecvTimeoutError>.Err { error: RecvTimeoutError.Closed } } // fork:fiber
     defer std.rt.cancel_wait_unregister(node);
     if std.rt.vm_wait_park(timer, a.ne, seq) { return std.Result<(), RecvTimeoutError>.Ok { value: () } }
     std.Result<(), RecvTimeoutError>.Err { error: RecvTimeoutError.Timeout }
@@ -2304,7 +2304,7 @@ priv fn chan_recv_timeout<T: ?Discard + std.Portable>(a: ChanAddrs, rp: u64, tim
         }
         // An already cancelled scope answers here, before a timer fiber starts.
         let probe = std.rt.cancel_wait_futex_node(a.ne);
-        if !std.rt.cancel_poll_arm(probe) { std.rt.cancel_notice(); return std.Result<T, RecvTimeoutError>.Err { error: RecvTimeoutError.Closed } }
+        if !std.rt.cancel_poll_arm(probe) { std.rt.cancel_notice(); return std.Result<T, RecvTimeoutError>.Err { error: RecvTimeoutError.Closed } } // fork:fiber
         std.rt.cancel_wait_unregister(probe);
         let timer: u64 = std.rt.vm_wait_arm(a.ne, timeout_ns);
         defer std.rt.vm_wait_disarm(timer);

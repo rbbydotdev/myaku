@@ -3171,7 +3171,7 @@ pub fn pool_rescue_start_commit(page: u64, now_ns: u64) -> bool {
     });
     let at: u64 = if parts.2 == 0u64 { 0u64 } else { parts.1 };
     // A trap caught here must leave a caller that holds the spawn lock its lock.
-    rt_try_run_masked(parts.0, at, UNWIND_LOCK_SPAWN, tls_get(TLS_FLAGS) & TLS_FLAG_UNWIND_LOCKS_MASK);
+    rt_try_run_masked(parts.0, at, UNWIND_LOCK_SPAWN, tls_get(TLS_FLAGS) & TLS_FLAG_UNWIND_LOCKS_MASK); // fork:fiber
     let _ = std.u64.black_box(parts.1);
     tls = rt_tls_addr<RtTls>(); // fork:fiber the job may have moved this task
     if rt_load_u64(tls, TLS_JOB_TRAP_CODE) != 0u64 { rt_store_u64(tls, TLS_JOB_TRAP_CODE, 0u64) };

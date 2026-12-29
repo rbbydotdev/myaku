@@ -2255,7 +2255,7 @@ priv fn box_alloc_16_slow(site: u64) -> u64 {
 @overflow(wrap)
 pub fn box_alloc_16(site: u64) -> u64 {
     if std.os.target_os() == 3u8 { return box_alloc_16_slow(site) }
-    if !box_fast_flags_ok(tls_get(TLS_FLAGS)) {
+    if !box_fast_flags_ok(tls_get(TLS_FLAGS)) { // fork:fiber
         return box_alloc_16_slow(site)
     }
     buf_heap_charge(site)
@@ -2277,7 +2277,7 @@ pub fn box_free_16(addr: u64) {
     if addr == 0u64 { return () }
     if (addr & 15u64) != 0u64 { return buf_trap_double_free() }
     if std.os.target_os() == 3u8 { return rt_free(addr) }
-    let raw: u64 = tls_get(TLS_FLAGS)
+    let raw: u64 = tls_get(TLS_FLAGS) // fork:fiber
     if !box_fast_flags_ok(raw) {
         return box_free_16_sanitized(addr)
     }

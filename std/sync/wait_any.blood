@@ -640,7 +640,7 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
         // Cancellation first, so a signal sent after the cancel stays pending for a later wait. The
         // state read here also picks the kernel wait's cap below.
         let st = std.rt.cancel_scope_state()
-        if st == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) }
+        if st == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) } // fork:fiber
         let raw_now = if !need_clock { 0 } else if polled { wait_clock_ns() } else { init_now }
         let next_budget = time_budget
         let now = raw_now
@@ -665,13 +665,13 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
             }
         }
         if polled && wait_scan_now(mut s, sources, dl, need_clock, now).ready is .Some(i) {
-            if i == WAIT_READY_CANCELLED { break wait_cut(s, sources) }
+            if i == WAIT_READY_CANCELLED { break wait_cut(s, sources) } // fork:fiber
             break .Won { i }
         }
         let expired = match dl { .Some(d) => now >= d, .None => false }
         if expired || (wasm && polled) {
             // A cancel that landed since the check above still beats the deadline.
-            if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) }
+            if std.rt.cancel_scope_state() == std.rt.CANCEL_SCOPE_CANCELLED { break wait_cut(s, sources) } // fork:fiber
             break .NoWinner
         }
         if link >= 0 && !idle && nap == 0 { // fork:fiber
@@ -711,7 +711,7 @@ priv fn wait_polling(mut s: IoSlot, sources: [WaitSource], dl: Option<u64>, scan
             // claim for the relative backoff `slice`, then let the scan choose in list order.
             let limit = WaitParkLimit.Backoff { max_ns: slice, outer: next_budget }
             let parked = wait_parked(mut s, sources, until, limit, scan)
-            if parked.outcome is .Cancelled { break wait_cut(s, sources) }
+            if parked.outcome is .Cancelled { break wait_cut(s, sources) } // fork:fiber
             next_budget = parked.outer
             (io_slot_poll(mut s, .Some(0))?.events, parked.pending_ns)
         } else if poll_cell != 0 {
@@ -826,6 +826,7 @@ priv fn wait_parked_on(
 ) -> WaitPark {
     let claim_a = s.core;
     let firing_a = s.core + WAIT_CORE_FIRING;
+    // fork:fiber: [[wait_parked]] and [[wait_linked]] reset the claim word before this.
     // The cancel node sets `claim`'s cancel bit and wakes it. This `defer` unregisters it (waiting
     // out any fire still waking it) after the teardown below, before the round returns.
     let node = std.rt.cancel_wait_futex_node(claim_a);

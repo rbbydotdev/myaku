@@ -377,7 +377,7 @@ priv const std.NET_WAIT_SLICE_MAX_NS: u64 = 250_000_000
 /// must not block (fork:fiber), the pool needs this thread's next `std.rt.pool_block_hint()` (`std.rt.pool_host_wait_slice_ns()`), or the calling task runs in
 /// a scope, which may be cancelled meanwhile.
 priv fn std.net_wait_is_sliced() -> bool {
-    std.rt.fiber_sched_here() != 0u64 || std.rt.pool_host_wait_slice_ns() != 0 || std.rt.cancel_scope_state() != std.rt.CANCEL_SCOPE_NONE
+    std.rt.fiber_sched_here() != 0u64 || std.rt.pool_host_wait_slice_ns() != 0 || std.rt.cancel_scope_state() != std.rt.CANCEL_SCOPE_NONE // fork:fiber
 }
 
 /// How long the next kernel wait of a call that began to wait at `began_ns` may last, `0` for as long
