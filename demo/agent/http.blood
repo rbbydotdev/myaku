@@ -1,0 +1,117 @@
+/// The little of HTTP an agent needs: one request, and the lines of its answer as they arrive.
+namespace agent
+
+/// An answer that is being read. `ready` holds bytes of the body, `raw` bytes that came after them.
+struct Answer {
+    conn: std.os.Fd
+    raw: std.bytes.Bytes
+    ready: std.bytes.Bytes
+    chunked: bool = false
+    ended: bool = false
+}
+
+struct Address { host: str, authority: str, port: u16 }
+
+fn address(url: str) -> Address {
+    let secure = url.starts_with("https://")
+    let from: u64 = if secure { 8 } else { 7 }
+    let slash = url.find_from("/", from) catch { NotFound { .. } => url.len() }
+    let authority = url[from..slash].clone()
+    let colon = authority.find(":") catch { NotFound { .. } => authority.len() }
+    let host = authority[0..colon].clone()
+    let port = if colon < authority.len() { std.num.parse_u64(authority[colon + 1..authority.len()]) ?? 80 } else if secure { 443 } else { 80 }
+    Address { host, authority, port: port.to_u16() }
+}
+
+fn dial(to: Address) -> Answer needs { std.sys.Net, std.sys.Dns } fails { std.sys.IoError, std.sys.DnsError, std.Malformed } {
+    let at = std.sys.SocketAddr.parse_ip(std.sys.Dns.resolve(to.host)?[0], to.port)?
+    Answer { conn: std.sys.Net.connect(at, .None)?, raw: std.bytes.Bytes.new(), ready: std.bytes.Bytes.new() }
+}
+
+/// Sends `body` to `url` and reads the head of the answer: its status.
+/// The request names the whole address, as a request to a proxy does.
+fn post(mut answer: Answer, url: str, key: str, body: str) -> u64 needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    std.sys.Net.send(answer.conn, "POST $url HTTP/1.1\r\nhost: ${address(url).authority}\r\nauthorization: Bearer $key\r\ncontent-type: application/json\r\naccept: text/event-stream\r\nconnection: close\r\ncontent-length: ${body.len()}\r\n\r\n$body")?
+    let first = raw_line(mut answer)?
+    let words = first.split(" ")
+    let status = if words.len() > 1 { std.num.parse_u64(words[1]) ?? 0 } else { 0 }
+    let chunked = false
+    loop {
+        let line = raw_line(mut answer)?
+        if line.is_empty() { break }
+        if std.text.ascii_lower_str(line) == "transfer-encoding: chunked" { chunked = true }
+    }
+    answer.chunked = chunked
+    status
+}
+
+/// The next line of the body, `.None` at its end.
+fn next_line(mut a: Answer) -> Option<str> needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    loop {
+        if take_line(mut a.ready) is .Some(line) { return .Some(line.to_str()?) }
+        if a.ended {
+            if a.ready.is_empty() { return .None }
+            let rest = a.ready.to_str()?
+            a.ready.clear()
+            return .Some(rest)
+        }
+        fill(mut a)?
+    }
+}
+
+/// Moves the next part of the body to `ready`.
+fn fill(mut a: Answer) needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    if !a.chunked {
+        if a.raw.is_empty() { receive(mut a)? }
+        a.ready.push_bytes(a.raw)
+        a.raw.clear()
+        return
+    }
+    let size = hex(raw_line(mut a)?)
+    if size == 0 { a.ended = true; return }
+    while a.raw.len() < size + 2 && !a.ended { receive(mut a)? }
+    let have = std.num.min<u64>(size, a.raw.len())
+    a.ready.push_bytes(a.raw.view_of()[0..have])
+    drop_front(mut a.raw, std.num.min<u64>(size + 2, a.raw.len()))
+}
+
+fn receive(mut a: Answer) needs { std.sys.Net } fails { std.sys.IoError } {
+    if std.sys.Net.recv_upto(a.conn, mut a.raw, 16_384)? == 0 { a.ended = true }
+}
+
+fn raw_line(mut a: Answer) -> str needs { std.sys.Net } fails { std.sys.IoError, std.Malformed } {
+    loop {
+        if take_line(mut a.raw) is .Some(line) { return line.to_str()? }
+        if a.ended { return "" }
+        receive(mut a)?
+    }
+}
+
+/// Takes the first line off `from`, without its end. `.None` while it is not complete.
+fn take_line(mut from: std.bytes.Bytes) -> Option<std.bytes.Bytes> {
+    let all = from.view_of()
+    let end = loop (i: u64 = 0) {
+        if i == all.len() { return .None }
+        if all[i] == '\n' { break i }
+        continue(i + 1)
+    }
+    let line = std.bytes.Bytes.new()
+    line.push_bytes(all[0..if end > 0 && all[end - 1] == '\r' { end - 1 } else { end }])
+    drop_front(mut from, end + 1)
+    .Some(line)
+}
+
+fn drop_front(mut from: std.bytes.Bytes, n: u64) {
+    let rest = std.bytes.Bytes.new()
+    rest.push_bytes(from.view_of()[n..from.len()])
+    from = rest
+}
+
+fn hex(s: str) -> u64 {
+    let n: u64 = 0
+    for b in std.bytes.of_str(s) {
+        let digit: u64 = if b >= '0' && b <= '9' { (b - '0').to_u64() } else if b >= 'a' && b <= 'f' { (b - 'a').to_u64() + 10 } else if b >= 'A' && b <= 'F' { (b - 'A').to_u64() + 10 } else { return n }
+        n = n * 16 + digit
+    }
+    n
+}

@@ -1,0 +1,4 @@
+Package {
+    name: "agent"
+    entry: "agent.main"
+}
