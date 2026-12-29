@@ -81,7 +81,7 @@ compiler/llvm/runtime/sigs.blood	DECL_TLS_ADDR	text	-	the declaration
 compiler/llvm/runtime/sigs.blood	FAIL_TRACE_GEPS	leaf	__blood_fail_report:__blood_fail	the report of a failed main, kept while it prints: printf only, then the process ends
 compiler/llvm/runtime/task_words.blood	push_task_words	fresh	-	each address is used at once; the function never waits, and the switch calls it on the thread the task leaves or enters
 compiler/llvm/runtime/tls_addr.blood	TLS_ADDR_FRESH_X64	text	-	the form itself
-compiler/llvm/runtime/tls_addr.blood	tls_addr_call	text	-	the form itself
+compiler/llvm/runtime/tls_addr.blood	rt_tls_addr_call	text	-	the form itself
 compiler/llvm/runtime/tls_addr.blood	TLS_ADDR_READ	text	-	the form itself
 compiler/llvm/runtime/tls_addr.blood	tls_text_fresh	text	-	the form itself
 compiler/llvm/runtime/trap_sites.blood	FAIL_QUIET_ZERO_IR	fresh	-	written with the intrinsic; tls_text_fresh gives the finished text the fresh form; one store

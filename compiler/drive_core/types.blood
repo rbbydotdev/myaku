@@ -14,10 +14,6 @@ pub struct DefId {
 
 @inline
 pub fn DefId.bound(lineage: blood.ingest.Lineage, symbol: str, hash: blood.Hash) -> DefId { DefId { lineage, symbol: symbol.clone(), hash } }
-@inline
-pub fn DefId.pinned(hash: blood.Hash) -> DefId { DefId { lineage: blood.ingest.zero_lineage(), symbol: "", hash } }
-@inline
-pub fn DefId.of(hash: blood.Hash) -> DefId { DefId.pinned(hash) }
 
 @derive(Eq, std.Hash, bind.Pack, blood.Name, Copy)
 pub enum Stage { Load, Sig, Check, Contract, Expand, Access, Lower, Solve }
@@ -43,6 +39,7 @@ pub enum LoadMode { Full, StageOnly }
 /// Unified verdict for one test case across pre-run check/build refusal and child execution.
 pub enum TestOutcome {
     Pass { elapsed_ms: u64, stdout: str = "", stderr: str = "" }
+    Skipped { reason: str, elapsed_ms: u64, case_index: u64 }
     Fail { exit_code: u32, message: str, site: u32, elapsed_ms: u64 }
     Timeout { elapsed_ms: u64, limit_ms: u64 }
     Crash { signal: u8, message: str = "", elapsed_ms: u64 }

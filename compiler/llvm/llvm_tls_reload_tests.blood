@@ -1,4 +1,4 @@
-/// A thread-local's address is taken again after every call ([[tls_addr_call]]), in every way a
+/// A thread-local's address is taken again after every call ([[rt_tls_addr_call]]), in every way a
 /// program is built. The probe runs: its callee moves the running code to another thread pointer,
 /// as a task that wakes on another core does, so an address kept across the call reads the old
 /// thread's variable and the program's exit code says so.
@@ -92,16 +92,16 @@ test "tls reload: the fresh form is used where tasks change threads and the intr
     let sym = "@__blood_arena_wm"
     let plain = "call ptr @llvm.threadlocal.address.p0(ptr $sym)"
     for mode in [RtMode.Program, RtMode.HostExport] {
-        let got = tls_addr_call(mode, LlvmTarget.X86_64Linux, sym)
+        let got = rt_tls_addr_call(mode, LlvmTarget.X86_64Linux, sym)
         assert got == "call ptr asm \"movq $${1:c}@GOTTPOFF(%rip), $$0\\0Aaddq %fs:0, $$0\", \"=r,s,~{dirflag},~{fpsr},~{flags}\"(ptr $sym) nounwind memory(read)"
         // The form reads the offset of a variable in the static block, so the two rules must agree.
         assert rt_tls_model(mode, LlvmTarget.X86_64Linux) == "thread_local(initialexec)"
         for target in [LlvmTarget.Aarch64Linux, LlvmTarget.X86_64MacOs, LlvmTarget.Aarch64MacOs, LlvmTarget.X86_64Windows, LlvmTarget.Aarch64Windows, LlvmTarget.Wasm32Unknown, LlvmTarget.Wasm32Wasi] {
-            assert tls_addr_call(mode, target, sym) == plain
+            assert rt_tls_addr_call(mode, target, sym) == plain
         }
     }
     for mode in [RtMode.Library, RtMode.Shared, RtMode.Resident] {
-        assert tls_addr_call(mode, LlvmTarget.X86_64Linux, sym) == plain
+        assert rt_tls_addr_call(mode, LlvmTarget.X86_64Linux, sym) == plain
     }
 }
 
@@ -151,8 +151,8 @@ test "tls reload: finished text gets the fresh form at every read, and only wher
     for mode in [RtMode.Program, RtMode.HostExport] {
         let got = old.clone()
         tls_text_fresh(mut got, mode, LlvmTarget.X86_64Linux)
-        let x = tls_addr_call(mode, LlvmTarget.X86_64Linux, "@probe_x")
-        let y = tls_addr_call(mode, LlvmTarget.X86_64Linux, "@\"q.y\"")
+        let x = rt_tls_addr_call(mode, LlvmTarget.X86_64Linux, "@probe_x")
+        let y = rt_tls_addr_call(mode, LlvmTarget.X86_64Linux, "@\"q.y\"")
         assert got == "declare ptr @llvm.threadlocal.address.p0(ptr nonnull) nounwind\n  %a = $x\n  %b = $y\n  ret void\n"
     }
     for (mode, target) in [(RtMode.Library, LlvmTarget.X86_64Linux), (RtMode.Program, LlvmTarget.Aarch64Linux), (RtMode.Program, LlvmTarget.X86_64Windows)] {

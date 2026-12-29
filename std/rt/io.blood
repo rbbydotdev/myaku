@@ -195,12 +195,14 @@ priv fn stream_wait(fd: i32, events: u64) -> i32 { // fork:fiber
 /// A cancel does not end the wait: a line cut in half is worse than a late one, and what a program says while it shuts
 /// down is said in a cancelled scope. The lock keeps the lines of other tasks out of one that is written in parts; the
 /// kernel does that itself only up to 4,096 bytes.
-pub fn stream_write(fd: i32, bytes: [u8]) -> i32 { // fork:fiber
+pub fn stream_write(fd: i32, bytes: [u8]) -> i32 { let (_, code) = stream_write_told(fd, bytes); code } // fork:fiber
+
+/// [[stream_write]] that also tells how many bytes went.
+pub fn stream_write_told(fd: i32, bytes: [u8]) -> (u64, i32) { // fork:fiber
     let lock = stream_lock(fd) // fork:fiber
     std.rt.mutex_lock_at(lock, lock + 8u64) // fork:fiber
     defer std.rt.mutex_unlock_at(lock, lock + 8u64) // fork:fiber
-    let (_, code) = stream_put(fd, stream_bytes_addr(bytes), bytes.len) // fork:fiber
-    code // fork:fiber
+    stream_put(fd, stream_bytes_addr(bytes), bytes.len) // fork:fiber
 } // fork:fiber
 
 priv fn stream_lock(fd: i32) -> u64 { fiber_shared() + FG_STREAMS + (if fd == 2i32 { FG_STREAM_BYTES } else { 0u64 }) } // fork:fiber
@@ -370,6 +372,8 @@ namespace std;
 /// The `dbg(..)` call's own site: an `@intrinsic("site_here")` the resolver places at the call's
 /// span, so a located non-release (`--dev` or `blood test --symbols`) build bakes `file:line`
 /// there and `dbg` prints it (release builds strip `dbg` even when `--symbols` is passed).
+/// Only an immediate site argument may use this intrinsic; its native address is never a
+/// general-purpose `u64` value.
 pub fn std.dbg_site() -> u64 = @intrinsic("site_here");
 
 /// `dbg(x)`: evaluate `x` once, show it through `std.Show` into one buffer, write
@@ -377,8 +381,8 @@ pub fn std.dbg_site() -> u64 = @intrinsic("site_here");
 /// `--dev` or `--symbols` build bakes the located site; a default test binary writes `<x>\n`.
 /// Release builds skip `std.Show.show(x)` and the write (preserving evaluation and return value),
 /// and `blood build` / `--emit-ir` warn via `warning[dbg_in_release]`.
-/// External dependencies may not call or coerce `std.dbg` (`dbg_in_external`; accept
-/// `needs { std.Log }` instead).
+/// Its site must be supplied directly by [[std.dbg_site]]. External dependencies may not call
+/// `std.dbg` (`dbg_in_external`; accept `needs { std.Log }` instead).
 pub fn std.dbg<T: std.Show + ?Discard>(move x: T, site: u64) -> T {
     let text: str = std.text.show(x)
     std.rt.diag_write(site, text)

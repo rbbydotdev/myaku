@@ -58,7 +58,7 @@ priv shareable extern service FiberSys {
 }
 
 /// This thread's scheduler while no fiber scope is open on it (free word 40).
-priv const TLS_FIBER_CACHE: u64 = 320u64;
+priv const TLS_FIBER_CACHE: u64 = 352u64;
 
 priv const FIBER_BUCKETS: u64 = 65_536u64;
 /// Switches between two looks at the clock while tasks stay ready.
@@ -258,7 +258,6 @@ priv const FG_ASKED: u64 = 6480u64;
 pub fn fiber_supported() -> bool {
     if std.perf.steps() != 0u64 { return false }
     if !std.os.linux() { fiber_supported_elsewhere(); return false }
-    if !rt_tls_has_ext512() { return false }
     let g = rt_atomic_load_u64(root_at(ROOT_FIBER_SHARED), 0u64)
     let seen = if g == 0u64 { 0u64 } else { rt_atomic_load_u64(g, FG_SUPPORTED) }
     if seen != 0u64 { seen == 1u64 } else { fiber_supported_ask() }
@@ -764,7 +763,7 @@ priv shareable extern service FiberWordsSys {
 
 /// Where the compiler leaves the address of its `blood_rt_task_words`, `0` in a program of a compiler without it. The
 /// word is Darwin's otherwise.
-priv const ROOT_TASK_WORDS: u64 = ROOT_ULOCK_FP;
+priv const ROOT_TASK_WORDS: u64 = ROOT_WIN_ARGS_CACHE;
 
 /// Whether the compiler of this program lets [[fiber_own_swap]] switch its own words. For tests.
 pub fn fiber_words_whole() -> bool { rt_load_u64(root_at(ROOT_TASK_WORDS), 0u64) != 0u64 }
@@ -832,7 +831,7 @@ priv fn fiber_values_init(f: u64, from: u64) {
 }
 
 /// The words of `RtTls` nothing uses: from after `TLS_TRAP_GUARDS` to the end.
-priv const TLS_FREE_FIRST: u64 = 360u64;
+priv const TLS_FREE_FIRST: u64 = 392u64;
 priv const TLS_FREE_MARK: u64 = 0xF1BE_F1BE_F1BE_F1BEu64;
 
 /// Fills the free words, so that [[fiber_tls_free_intact]] sees one that std starts to use without
@@ -2068,7 +2067,7 @@ priv fn fiber_stack_retire(s: u64, f: u64) {
 /// Tasks whose trap was contained, on either task layer.
 pub const FG_TRAPPED: u64 = 6656u64;
 /// Where a thread, or a job on one, has its newest trap guard (word 44). A cheap task has it in its block.
-pub const TLS_TRAP_GUARDS: u64 = 352u64;
+pub const TLS_TRAP_GUARDS: u64 = 384u64;
 
 /// The block of the caller, `0` for a thread, a job on one, and the root task of a scheduler.
 @inline

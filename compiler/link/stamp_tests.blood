@@ -92,7 +92,7 @@ test "stamp: a program on x86-64 Linux gets one, and no other image does" {
 test "stamp: a stamped program never reads a thread-local through the intrinsic" {
     let rt = stamp_rt(.Program, STAMP_LINUX)
     assert reload_stamped(rt)
-    assert compiler.tls_addr_call(rt.mode, compiler.LlvmTarget.X86_64Linux, "@x").contains("@GOTTPOFF")
+    assert compiler.rt_tls_addr_call(rt.mode, compiler.LlvmTarget.X86_64Linux, "@x").contains("@GOTTPOFF")
 }
 
 test "stamp: the note is mapped in every kind of link, and absent without it" {
