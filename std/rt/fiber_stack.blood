@@ -295,7 +295,8 @@ priv fn fiber_class_default() -> u64 {
     if forks != 0u64 { forks - 1u64 } else { fiber_class_usual() }
 }
 
-/// The process's class: `BLOOD_FIBER_STACK_KIB`, or 256 KiB.
+/// The process's class: `BLOOD_FIBER_STACK_KIB`, or 256 KiB. 64 KiB where the host keeps the calls of a stack itself
+/// ([[fiber_host_code]]): the memory then holds only the variables whose address is taken.
 @inline
 @overflow(wrap)
 priv fn fiber_class_usual() -> u64 {
@@ -307,7 +308,7 @@ priv fn fiber_class_usual() -> u64 {
 @overflow(wrap)
 priv fn fiber_class_read() -> u64 {
     let kib = fiber_env_number("BLOOD_FIBER_STACK_KIB=")
-    let class = if kib == 0u64 { FIBER_CLASS_USUAL } else { fiber_class_for(kib) }
+    let class = if kib != 0u64 { fiber_class_for(kib) } else if fiber_host_code("blood_stack_switch") != 0u64 { 0u64 } else { FIBER_CLASS_USUAL }
     std.rt.atomic_store_at<u64>(fiber_shared() + FG_CLASS, class + 1u64, std.sync.Ordering.SeqCst)
     class
 }

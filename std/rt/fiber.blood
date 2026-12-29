@@ -304,8 +304,9 @@ pub fn fiber_on() -> bool {
     s != 0u64 && fb_get(s, DET_TLS_TURN_ADDR) == 0u64
 }
 
-/// Whether `BLOOD_TASKS=fibers` asks [[std.tasks.PoolTasks]] to run on stackful tasks, on a build
-/// that can, in any program but `blood` itself. The environment is read once per process, before the first task.
+/// Whether [[std.tasks.PoolTasks]] runs on stackful tasks, on a build that can, in any program but `blood` itself:
+/// `BLOOD_TASKS=fibers` asks for them. A host that switches the stacks itself ([[fiber_host_code]]) has them on, as
+/// it may have no threads; `BLOOD_TASKS=threads` turns them off there. The environment is read once per process, before the first task.
 @inline
 pub fn fiber_gate() -> bool {
     if std.perf.steps() != 0u64 || std.os.target_os() != 0u8 { return false }
@@ -316,7 +317,8 @@ pub fn fiber_gate() -> bool {
 @cold
 @overflow(wrap)
 priv fn fiber_gate_read() -> bool {
-    let on = fiber_env_has("BLOOD_TASKS=fibers") && fiber_supported() && !fiber_program_is_blood()
+    let asked = fiber_env_has("BLOOD_TASKS=fibers") || (fiber_host_code("blood_stack_switch") != 0u64 && !fiber_env_has("BLOOD_TASKS=threads"))
+    let on = asked && fiber_supported() && !fiber_program_is_blood()
     std.rt.atomic_store_at<u64>(root_at(ROOT_FIBER_GATE), if on { 2u64 } else { 1u64 }, std.sync.Ordering.Release)
     on
 }
