@@ -1,0 +1,4 @@
+Package {
+    name: "tasks"
+    entry: "tasks.main"
+}
