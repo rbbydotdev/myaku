@@ -344,7 +344,10 @@ pub fn push_c_symbol_addr_decls(mut decls: Vec<EmitRow>, target: LlvmTarget, ops
                 Option.None => "@${sig.symbol}",
             }
             if !declared.contains_str(key) {
-                decls.push(symbol_addr_row(key, "${key} = external global i8"))
+                // A wasm linker refuses a name that is data in one object and a function in
+                // another, so the placeholder is a function there.
+                let is_wasm = target is LlvmTarget.Wasm32Wasi || target is LlvmTarget.Wasm32Unknown
+                decls.push(symbol_addr_row(key, if is_wasm { "declare void ${key}()" } else { "${key} = external global i8" }))
                 let _ = declared.insert(move key)
             }
         }
