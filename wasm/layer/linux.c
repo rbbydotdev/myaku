@@ -62,6 +62,7 @@ static int ret(int r) { return r < 0 ? fail() : r; }
 static ssize_t fd_in(int fd, void *buf, size_t len) { return readv(fd, &(struct iovec){ buf, len }, 1); }
 static ssize_t fd_out(int fd, const void *buf, size_t len) { return writev(fd, &(struct iovec){ (void *)buf, len }, 1); }
 #define L_EPERM 1
+#define L_EBADF 9
 #define L_ENOTTY 25
 #define L_ENOSYS 38
 #define L_EINVAL 22
@@ -240,6 +241,8 @@ static struct place place_in(int dir, const char *path, char *room) {
 static struct place place(int dir, const char *path) { static char room[PATH_MAX]; return place_in(dir, path, room); }
 // The second path of a call that takes two.
 static struct place place_to(int dir, const char *path) { static char room[PATH_MAX]; return place_in(dir, path, room); }
+WX(fd_dup) int wx_fd_dup(int fd, int *copy);
+static int duplicate(int fd) { int copy = -1; return wx_fd_dup(fd, &copy) == 0 ? copy : fail_with(L_EBADF); }
 static int open_flags(int f) {
   int o = (f & 3) == 0 ? O_RDONLY : (f & 3) == 1 ? O_WRONLY : O_RDWR;
   if (f & 0x40) o |= O_CREAT;
@@ -262,7 +265,7 @@ static int at_flags(int f) {
 // The status flags (access mode, append, non-blocking) of a descriptor this layer opened, in
 // Linux's bits, with HELD set. The WASI libc works them out from the host's rights and flags,
 // and hosts differ there; the layer answers F_GETFL from what it opened.
-#define MODES 4096
+#define MODES 16384
 #define HELD 0x8000
 #define STATUS (3 | 0x400 | 0x800)
 static unsigned short fd_status[MODES];
@@ -272,12 +275,18 @@ static unsigned short fd_status[MODES];
 static int held(int fd) { return fd >= 0 && fd < MODES && (fd_status[fd] & HELD); }
 static int opened(int fd, int flags) { if (fd >= 0 && fd < MODES) fd_status[fd] = (unsigned short)(HELD | (flags & STATUS)); return fd; }
 static int statm_fd(void);
-int BL(openat)(int dir, const char *path, int flags, int mode) {
+// The mode of open and openat, and the argument of fcntl and ioctl, are variable arguments in Blood's declarations: on
+// WebAssembly those lie in memory and the call passes their address.
+static int open_at(int dir, const char *path, int flags, int mode) {
   if (strcmp(path, "/proc/self/statm") == 0) return statm_fd();
+  // The terminal of a program is its own stdin. A host may open the name as a plain device.
+  if (strcmp(path, "/dev/tty") == 0 && isatty(0)) return opened(duplicate(0), flags);
   struct place at = place(dir, path);
   return opened(ret(openat(at.dir, at.name, open_flags(flags), mode)), flags);
 }
-int BL(open)(const char *path, int flags, int mode) { return BL(openat)(-100, path, flags, mode); }
+#define MODE(last) int mode = 0; if (flags & 0x40) { va_list ap; va_start(ap, last); mode = va_arg(ap, int); va_end(ap); }
+int BL(openat)(int dir, const char *path, int flags, ...) { MODE(flags) return open_at(dir, path, flags, mode); }
+int BL(open)(const char *path, int flags, ...) { MODE(flags) return open_at(-100, path, flags, mode); }
 // A plain file: a read or a write of one never waits, so Linux has nothing to watch there.
 static int always_ready(int fd) {
   int known = fd >= 0 && fd < MODES ? fd_status[fd] & (READY | WAITS) : 0;
@@ -300,7 +309,11 @@ int BL(fchmod)(int fd, int mode) { (void)fd; (void)mode; return 0; }
 int BL(fchmodat)(int dirfd, const char *path, int mode, int flags) { (void)dirfd; (void)path; (void)mode; (void)flags; return 0; }
 // One process holds the store, so a lock is granted at once.
 int BL(flock)(int fd, int op) { (void)fd; (void)op; return 0; }
-int BL(fcntl)(int fd, int cmd, int arg) {
+int BL(fcntl)(int fd, int cmd, ...) {
+  va_list ap;
+  va_start(ap, cmd);
+  int arg = cmd == 4 ? va_arg(ap, int) : 0;
+  va_end(ap);
   switch (cmd) {
     case 1: return 0;                        // F_GETFD
     case 2: return 0;                        // F_SETFD
@@ -320,6 +333,11 @@ int BL(fcntl)(int fd, int cmd, int arg) {
       if (fcntl(fd, F_SETFL, o) < 0) return fail();
       if (held(fd)) fd_status[fd] = (unsigned short)(HELD | (fd_status[fd] & (3 | READY | WAITS)) | (arg & (0x400 | 0x800)));
       return 0;
+    }
+    case 0: case 1030: {                     // F_DUPFD, F_DUPFD_CLOEXEC: the host picks the number
+      int copy = duplicate(fd);
+      if (copy >= 0 && copy < MODES && fd >= 0 && fd < MODES) fd_status[copy] = fd_status[fd];
+      return copy;
     }
     case 5: case 6: case 7: case 36: case 37: case 38: return 0; // record locks, granted
     default: return fail_with(L_EINVAL);
@@ -729,6 +747,7 @@ i64 BL(syscall)(i64 number, ...) {
       int ep = (int)va_arg(ap, i64); void *events = (void *)(uintptr_t)va_arg(ap, i64); int max = (int)va_arg(ap, i64);
       r = epoll_pwait2(ep, events, max, (const struct l_timespec *)(uintptr_t)va_arg(ap, i64)); break;
     }
+    case 332:                // statx: std then asks fstat
     case 327:                // preadv2: std waits for the descriptor and then reads
       bl_errno = L_ENOSYS; r = -1; break;
     case 328: {              // pwritev2(fd, vec, count, low, high, flags): std asks for one that never waits, and the host takes each write

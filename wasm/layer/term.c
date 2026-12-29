@@ -37,7 +37,11 @@ void BL(cfmakeraw)(struct l_termios *t) {
 }
 int BL(cfgetispeed)(const struct l_termios *t) { return (int)t->ispeed; }
 int BL(cfgetospeed)(const struct l_termios *t) { return (int)t->ospeed; }
-int BL(ioctl)(int fd, i64 request, void *arg) {
+int BL(ioctl)(int fd, i64 request, ...) {
+  va_list ap;
+  va_start(ap, request);
+  void *arg = va_arg(ap, void *);
+  va_end(ap);
   struct wx_tty tty = { 0 };
   switch (request) {
     case 0x5401: return mode_get(fd, arg, KERNEL_TERMIOS);                           // TCGETS
