@@ -46,11 +46,15 @@ TLS_CONT_STATE	word 36	task	whether the task unwinds
 TLS_JOB_ID	word 37	task	the job's id
 TLS_JOB_ID_CUR	word 38	thread	the range ids are taken from
 TLS_JOB_ID_END	word 39	thread	the range ids are taken from
-TLS_FIBER_CACHE	word 40	thread	the scheduler kept between scopes
-TLS_FIBER_SEED	word 41	thread	the seed of the next outermost fiber scope
-TLS_FIBER_SEEDED	word 42	thread	whether there is one
-TLS_LOCALS	word 43	thread	where the values of `LocalKey` of a thread or a job on one are; a task has its own in its block
-TLS_TRAP_GUARDS	word 44	thread	the newest trap guard of a thread or a job on one; a task has its own in its block
+TLS_BOX_HEAD_16	word 40	thread	allocator free list
+TLS_BOX_DEPTH_16	word 41	thread	allocator free list
+TLS_CONT_END	word 42	thread	the cursor of a continuation that unwinds or resumes; nothing waits while one does
+TLS_PREEMPT_PTR	word 43	thread	the pool worker's flag, a word that stays mapped; a scheduler's own threads have none
+TLS_FIBER_CACHE	word 44	thread	the scheduler kept between scopes
+TLS_FIBER_SEED	word 45	thread	the seed of the next outermost fiber scope
+TLS_FIBER_SEEDED	word 46	thread	whether there is one
+TLS_LOCALS	word 47	thread	where the values of `LocalKey` of a thread or a job on one are; a task has its own in its block
+TLS_TRAP_GUARDS	word 48	thread	the newest trap guard of a thread or a job on one; a task has its own in its block
 @__blood_heap_allocs	STATE_HEAP_ALLOCS	task	a running count of the task: budgets end at a reading of it
 @__blood_heap_bytes	cell	thread	a running count that no budget reads; a task reads its thread's
 @__blood_heap_deadline	STATE_HEAP_DEADLINE	task	the budget of the block the task runs
@@ -86,3 +90,4 @@ TLS_TRAP_GUARDS	word 44	thread	the newest trap guard of a thread or a job on one
 @__blood_rt_tls	cell	thread	the words listed above, each with its own owner
 @__blood_tls_tid	cell	thread	its address is the thread's id
 @__blood_cbctx_*	cell	thread	what a callback from C is for, one per type of callback; a limit: a callback that waits must not be called again by the same C call once another task made such a call
+@__blood_arena_attached	cell	thread	a library that is loaded into another process: whether its thread has an arena

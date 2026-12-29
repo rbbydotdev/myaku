@@ -58,9 +58,9 @@ Every number and how it was measured: [BENCHMARKS.md](BENCHMARKS.md).
 Needs Linux on x86-64, Clang 16 or newer with `lld`, about 10 GB of memory for the build, and [stock Blood](README.blood.md#get-started).
 
 ```sh
-# Switch stock Blood to 0.0.19, the version this fork builds with
-blood toolchain install 0.0.19
-blood toolchain default 0.0.19
+# Switch stock Blood to 0.0.23, the version this fork builds with
+blood toolchain install 0.0.23
+blood toolchain default 0.0.23
 
 # Build the compiler (5 to 30 minutes)
 tools/fork/build.sh ~/myaku
@@ -84,7 +84,7 @@ For your own code, keep using Blood as you did before.
 - **No preemption.** A loop that never waits holds its core.
 - **Fixed stacks.** 256 KiB per task, and they do not grow.
 - **Tasks move between cores,** so shared data needs a lock.
-- **Based on Blood 0.0.19,** and it will not follow newer releases. Nothing here is audited.
+- **Based on Blood 0.0.23.** Nothing here is audited.
 
 The full list is in [DETAILS.md](DETAILS.md#known-issues).
 

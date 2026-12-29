@@ -2255,11 +2255,11 @@ priv fn box_alloc_16_slow(site: u64) -> u64 {
 @overflow(wrap)
 pub fn box_alloc_16(site: u64) -> u64 {
     if std.os.target_os() == 3u8 { return box_alloc_16_slow(site) }
-    let base: u64 = rt_tls_addr<RtTls>()
-    if !box_fast_flags_ok(rt_load_u64(base, TLS_FLAGS)) {
+    if !box_fast_flags_ok(tls_get(TLS_FLAGS)) {
         return box_alloc_16_slow(site)
     }
     buf_heap_charge(site)
+    let base: u64 = rt_tls_addr<RtTls>() // fork:fiber
     let head: u64 = rt_load_u64(base, TLS_BOX_HEAD_16)
     if head >= 16u64 {
         rt_store_u64(base, TLS_BOX_HEAD_16, rt_load_u64(head, 0u64))
@@ -2277,8 +2277,7 @@ pub fn box_free_16(addr: u64) {
     if addr == 0u64 { return () }
     if (addr & 15u64) != 0u64 { return buf_trap_double_free() }
     if std.os.target_os() == 3u8 { return rt_free(addr) }
-    let base: u64 = rt_tls_addr<RtTls>()
-    let raw: u64 = rt_load_u64(base, TLS_FLAGS)
+    let raw: u64 = tls_get(TLS_FLAGS)
     if !box_fast_flags_ok(raw) {
         return box_free_16_sanitized(addr)
     }
@@ -2286,6 +2285,7 @@ pub fn box_free_16(addr: u64) {
         || std.rt.atomic_load_at<u32>(root_at(ROOT_SAN_ONCE), std.sync.Ordering.Acquire) != CACHE_SAN_INIT.to_u32() {
         return box_give_16_mt(addr, raw)
     }
+    let base: u64 = rt_tls_addr<RtTls>() // fork:fiber
     let head: u64 = rt_load_u64(base, TLS_BOX_HEAD_16)
     if addr == head { return buf_trap_double_free() }
     let depth: u64 = if head >= 16u64 { rt_load_u64(base, TLS_BOX_DEPTH_16) } else { 0u64 }
@@ -2425,6 +2425,7 @@ pub fn box_drop_bin_tree_16(root: u64, scratch: u64) {
             rt_store_u64(base, TLS_BOX_HEAD_16, h_cur)
             rt_store_u64(base, TLS_BOX_DEPTH_16, depth)
             box_overflow_16(cur, h_cur)
+            base = rt_tls_addr<RtTls>() // fork:fiber
             let nh: u64 = rt_load_u64(base, TLS_BOX_HEAD_16)
             h_cur = if nh >= 16u64 { nh } else { 0u64 }
             depth = if h_cur >= 16u64 { rt_load_u64(base, TLS_BOX_DEPTH_16) } else { 0u64 }
@@ -2436,6 +2437,7 @@ pub fn box_drop_bin_tree_16(root: u64, scratch: u64) {
         if ((c0 | c1) & 1u64) != 0u64 {
             let (cl, cr, nh, nd) = box_drop_taken_children_16(c0, c1, h_cur, depth)
             c0 = cl; c1 = cr; h_cur = nh; depth = nd
+            base = rt_tls_addr<RtTls>() // fork:fiber
         }
         if c0 >= 16u64 {
             if c1 >= 16u64 {
@@ -2511,6 +2513,7 @@ pub fn box_free_16_batch(buf_addr: u64, count: u64) {
             rt_store_u64(base, TLS_BOX_HEAD_16, h_cur)
             rt_store_u64(base, TLS_BOX_DEPTH_16, depth)
             box_overflow_16(addr, h_cur)
+            base = rt_tls_addr<RtTls>() // fork:fiber
             let nh: u64 = rt_load_u64(base, TLS_BOX_HEAD_16)
             h_cur = if nh >= 16u64 { nh } else { 0u64 }
             depth = if h_cur >= 16u64 { rt_load_u64(base, TLS_BOX_DEPTH_16) } else { 0u64 }

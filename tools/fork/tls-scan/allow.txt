@@ -7,5 +7,3 @@ code before __blood_schedule_drop	4	the drain of the drop list, which has no sym
 std.rt.pool_worker_init_step	1	called by pool_thread_entry alone, on the pool thread's own stack
 std.rt.pool_worker_unregister	1	a pool thread gives its slot back, on its own stack: called below pool_thread_entry alone
 std.rt.rt_once_commit_u32	1	its hooks set up the allocator, the guard and the lock checker: they read the environment and map memory and never wait
-std.rt.box_drop_bin_tree_16	1	a free: the call it is kept across reaches the hooks of rt_once_commit_u32 alone
-std.rt.box_free_16_batch	1	a free: the call it is kept across reaches the hooks of rt_once_commit_u32 alone

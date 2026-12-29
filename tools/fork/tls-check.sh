@@ -24,7 +24,7 @@ for line in open(sys.argv[1]):
 
 # Files whose TLS_ constants are offsets into RtTls; other files use the prefix for blocks of their own.
 files = ['std/rt/mem.blood', 'std/rt/sync.blood', 'std/sync/mutex.blood', 'std/hot.blood', 'std/rt/fiber.blood', 'std/rt/fiber_det.blood']
-not_words = re.compile(r'^TLS_BYTES$|^TLS_LEGACY_BYTES$|_FLAG_|_MASK_DEPTH_|_MASK_PENDING|FREE_')
+not_words = re.compile(r'^TLS_BYTES$|^TLS_LEGACY_BYTES$|_FLAG_|_MASK_DEPTH_|_SHIELD_MASK$|_MASK_PENDING|FREE_')
 declared = {}
 for f in files:
     for name, at in re.findall(r'^(?:pub|priv) const (TLS_\w+): u64 = ([\d_]+)(?:u64)?;?', open(f).read(), re.M):

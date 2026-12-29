@@ -381,6 +381,7 @@ priv fn write_unit_runtime(rt: RtInput, image: CrashImage) -> str fails { BodyGa
     } else if target is LlvmTarget.Wasm32Wasi {
         // Define write before the stderr helper would declare it as an external.
         push_wasi_stdio(mut out)
+        push_arena_map_decls(mut decls, false, target)
     } else {
         push_c_decls(
             mut decls,

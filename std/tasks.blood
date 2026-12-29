@@ -539,7 +539,8 @@ priv const SCOPE_NOTICED: u64 = 0xFFFF_FFFF_FFFF_FFFFu64
 /// address is a running number.
 priv const SCOPE_TOLD: u64 = 0x4000_0000_0000_0000u64
 /// The cell of a scope that was told of a cancel further out and then cancelled itself, of which nobody was told yet.
-priv const SCOPE_TOLD_CANCELLED: u64 = 0xFFFF_FFFF_FFFF_FFFEu64
+pub const std.rt.SCOPE_TOLD_CANCELLED: u64 = 0xFFFF_FFFF_FFFF_FFFEu64
+priv const SCOPE_TOLD_CANCELLED: u64 = std.rt.SCOPE_TOLD_CANCELLED
 @inline
 priv fn scope_word_cancelled(w: u64) -> bool { w == SCOPE_CANCELLED || w >= SCOPE_TOLD_CANCELLED }
 /// The cell around the one that holds `w`, for a scope that is not cancelled itself.

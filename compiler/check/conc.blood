@@ -426,7 +426,7 @@ priv fn c_arm_value(env: Env, mut s: State, r: Request, tc: ConcTasks, slots: Co
 }
 /// Error `ev` of an `all` arm with its mark: whether the arm failed before the scope was cancelled,
 /// so not because of that. The cancel word, which the arm's token points at, is then not yet
-/// `SCOPE_CANCELLED`; a token without a word marks every failure. The word is only read: a `Tasks`
+/// `SCOPE_CANCELLED` nor `SCOPE_TOLD_CANCELLED`; a token without a word marks every failure. The word is only read: a `Tasks`
 /// that skips a cancel it finds made would never wake the siblings had this arm set it.
 priv fn c_mark_error(env: Env, mut s: State, tc: ConcTasks, slots: ConcArmSlots, m: u64, ev: u32, tok_l: u32, o: std.meta.Expr) -> u32 fails { blood.Rejected, blood.Unsupported } {
     let ev_l = new_local(mut s, slots.err_ts[m], blood.Binder.Move); c_set(env, mut s, ev_l, ev)?
@@ -439,7 +439,11 @@ priv fn c_mark_error(env: Env, mut s: State, tc: ConcTasks, slots: ConcArmSlots,
     let at = v_local_use(mut s, tok_l, [word], tc.u64_ty, o); let order = c_lit(mut s, C_ORD_ACQUIRE, tc.u64_ty, o)?
     let now = c_intrinsic(env, mut s, "atomic_load_at", [at, order], [tc.u64_ty], tc.u64_ty, o)?
     let cancelled = c_lit(mut s, std.rt.SCOPE_CANCELLED, tc.u64_ty, o)?
-    let before = c_bin(env, mut s, std.meta.BinOp.Ne, now, cancelled, tc.bool_ty, o)?
+    // Not cancelled: the word is neither 1 nor in the top two values, so both tests answer the same.
+    let told = c_lit(mut s, std.rt.SCOPE_TOLD_CANCELLED, tc.u64_ty, o)?
+    let plain = c_bin(env, mut s, std.meta.BinOp.Ne, now, cancelled, tc.bool_ty, o)?
+    let below = c_bin(env, mut s, std.meta.BinOp.Lt, now, told, tc.bool_ty, o)?
+    let before = c_bin(env, mut s, std.meta.BinOp.Eq, plain, below, tc.bool_ty, o)?
     let mark = v_if_end(env, mut s, f, before, o)?
     let mv = c_move(mut s, ev_l, slots.err_ts[m], o)
     v_make_vals(env, mut s, blood.cfg.Shape.Tuple, [mark, mv], [], slots.err_pts[m], o)?
