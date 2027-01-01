@@ -7,7 +7,7 @@ A task needs a stack of its own, and WebAssembly has no instruction to switch st
 - **Wasmer 7** has them.
 - **A JavaScript host** gets them from [`host/contexts.ts`](host/contexts.ts), over JavaScript Promise Integration (JSPI). It imports nothing, so you can copy it into your project.
 
-A host without either still runs the program. Each task then needs a thread, and a host that has no threads runs no task.
+A host without either still runs the program: its tasks then run one after another.
 
 ## Build a program
 
