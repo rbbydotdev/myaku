@@ -11,18 +11,20 @@ A host without either still runs the program. Each task then needs a thread, and
 
 ## Build a program
 
-You need [wasi-sdk 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35), Node 26 and the `blood` of this repository.
+You need [wasi-sdk 35](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-35), Node 26 and the `blood` of this repository. The program here is [`demo/tasks`](../demo/tasks/main.blood): N tasks that each wait.
 
 ```sh
 export WASI_SDK_PATH=/path/to/wasi-sdk-35
 sh wasm/build-lib.sh
-BLOOD_CC=$WASI_SDK_PATH/bin/clang BLOOD_WASM_LD=$PWD/wasm/ld.sh blood build --release tasks.main --target wasm32-wasip1 -o tasks.wasm
+export BLOOD_CC=$WASI_SDK_PATH/bin/clang BLOOD_WASM_LD=$PWD/wasm/ld.sh
+cd demo
+blood build --release tasks.main --target wasm32-wasip1 -o tasks.wasm
 ```
 
 ## Run it
 
 ```sh
-node wasm/host/node.ts tasks.wasm 10000 1000
+node ../wasm/host/node.ts tasks.wasm 10000 1000
 ```
 
 In a page, `runProgram` of [`host/page.ts`](host/page.ts) runs it on the main thread. It has arguments, the clock and output. For files, sockets and child programs, add the calls of your own WASI host to the imports beside `installWasixContexts`.
