@@ -36,6 +36,7 @@ Myaku is for programs that wait. It does not make computation faster.
 - **The runtime**, inside Blood's standard library. Blood's own `fork`, `scope`, `race`, timeouts, channels and sockets run on it unchanged.
 - **The library**, in [`lib/`](lib/): what Tokio has and Blood's standard library leaves out, such as `Select`, `Notify`, `watch`, `broadcast`, `Semaphore` and `Cancel`. It comes with a [guide](lib/docs/guide/README.md).
 - **A demo**, in [`demo/`](demo/): the web server from the table above, the same server in Go, and a load generator.
+- **WebAssembly**, in [`wasm/`](wasm/README.md): the same tasks in a browser, Node or Wasmer. The host switches the stacks, over JSPI or WASIX.
 
 It works like Go: ordinary code, a small stack per task, tasks spread over the cores. Unlike Go, stacks do not grow and a long loop is not interrupted. More in [DETAILS.md](DETAILS.md).
 
@@ -80,7 +81,7 @@ For your own code, keep using Blood as you did before.
 
 ## Known issues
 
-- **Linux x86-64 only.**
+- **Linux x86-64 only,** and WebAssembly on one thread: see [`wasm/`](wasm/README.md).
 - **No preemption.** A loop that never waits holds its core.
 - **Fixed stacks.** 256 KiB per task, and they do not grow.
 - **Tasks move between cores,** so shared data needs a lock.
