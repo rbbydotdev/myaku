@@ -1,1 +1,1 @@
-Workspace { members: ["webserver", "tasks", "agent"] }
+Workspace { members: ["webserver", "tasks"] }
