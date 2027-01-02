@@ -303,8 +303,9 @@ pub fn fiber_on() -> bool {
     s != 0u64 && fb_get(s, DET_TLS_TURN_ADDR) == 0u64
 }
 
-/// Whether `BLOOD_TASKS=fibers` asks [[std.tasks.PoolTasks]] to run on stackful tasks, on a build
-/// that can, in any program but `blood` itself. The environment is read once per process, before the first task.
+/// Whether [[std.tasks.PoolTasks]] runs on stackful tasks, on a build that can, in any program but `blood` itself:
+/// `BLOOD_TASKS=fibers` asks for them. A host that switches the stacks itself ([[fiber_host_code]]) has them on, as
+/// it may have no threads; `BLOOD_TASKS=threads` turns them off there. The environment is read once per process, before the first task.
 @inline
 pub fn fiber_gate() -> bool {
     if std.perf.steps() != 0u64 || std.os.target_os() != 0u8 { return false }
@@ -315,7 +316,8 @@ pub fn fiber_gate() -> bool {
 @cold
 @overflow(wrap)
 priv fn fiber_gate_read() -> bool {
-    let on = fiber_env_has("BLOOD_TASKS=fibers") && fiber_supported() && !fiber_program_is_blood()
+    let asked = fiber_env_has("BLOOD_TASKS=fibers") || (fiber_host_code("blood_stack_switch") != 0u64 && !fiber_env_has("BLOOD_TASKS=threads"))
+    let on = asked && fiber_supported() && !fiber_program_is_blood()
     std.rt.atomic_store_at<u64>(root_at(ROOT_FIBER_GATE), if on { 2u64 } else { 1u64 }, std.sync.Ordering.Release)
     on
 }
@@ -1433,7 +1435,7 @@ priv fn fiber_deadlines_end(f: u64) {
     if fb_get(s, FS_TEST) != 0u64 && fb_get(f, FB_DET) != 0u64 { fiber_det_end(s, f) }
     fiber_stack_unname(f)
     fiber_stack_give(s, f)
-    fiber_switch(s, f)
+    fiber_switch_last(s, f)
 }
 
 /// Frees the arena the ending task took for itself.
@@ -2014,7 +2016,16 @@ priv fn fiber_main_end(f: u64) {
     if fb_get(s, FS_TEST) != 0u64 { fiber_det_end(s, f) }
     if gen.to_u64() >= FIBER_GEN_MOST || fb_get(f, FB_TRAPPED) != 0u64 { fiber_stack_retire(s, f) }
     else if fb_get(f, FB_HOME) == s { fiber_stack_give(s, f) } else { fb_set(s, FS_ENDED, f) }
-    fiber_switch(s, f)
+    fiber_switch_last(s, f)
+}
+
+/// The switch of a task that has ended; it never returns. A host that keeps the stacks is told that this is the last
+/// one, so that it frees the stack it keeps for the task.
+@overflow(wrap)
+priv fn fiber_switch_last(s: u64, cur: u64) {
+    let leave = fb_get(s, FS_LEAVE)
+    if leave == 0u64 { fiber_switch(s, cur); return }
+    provide { FiberSys } { FiberSys.switch_to(leave, 0u64, fb_get(fb_get(s, FS_IDLE_TASK), FB_SP)) }
 }
 
 /// The id of the task at `f`: the page its block is on (35 bits, as a process has addresses below 2^47), then `FB_GEN`, 27

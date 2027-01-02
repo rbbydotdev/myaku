@@ -475,13 +475,15 @@ pub fn TargetProfile.test_bin_ext(p: TargetProfile) -> str {
 /// inheriting Darwin's.
 @budget(max_heap_allocs: 0)
 pub fn TargetProfile.os_tag(p: TargetProfile) -> u8 {
+    // A WASI program links a libc layer that answers as Linux does (the `__blood_linux_`
+    // symbols of `target_c_symbol_alias`), so std takes its Linux branches there.
     match p.os {
-        .Linux | .Android => 0,
+        .Linux | .Android | .Wasi => 0,
         .MacOs | .Ios | .IosSimulator | .MacCatalyst
         | .Tvos | .TvosSimulator | .VisionOs | .VisionOsSimulator
         | .WatchOs | .WatchOsSimulator => 1,
         .Windows => 2,
-        .Wasi | .Unknown => 3,
+        .Unknown => 3,
     }
 }
 

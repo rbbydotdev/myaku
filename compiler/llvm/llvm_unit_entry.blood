@@ -801,7 +801,7 @@ priv fn push_entry_arena_setup(mut out: str, mut traps: TrapSiteTable, oom_blame
     } else if target_uses_mmap_arena(target) {
         let max_cap: u64 = std.u64.MAX - ARENA_MMAP_HDR_BYTES
         // Anonymous `mmap` pages arrive zero-filled, so skip touching the trailing chain tail.
-        out.push("  %ab_base_p = call ptr @llvm.threadlocal.address.p0(ptr @__blood_arena_base)\n  %ab_wm_p = call ptr @llvm.threadlocal.address.p0(ptr @__blood_arena_wm)\n  %cap_v = load i64, ptr @__blood_arena_cap, align 8\n  %has_cap = icmp uge i64 %cap_v, ${std.rt.ARENA_TAIL_BYTES}\n  br i1 %has_cap, label %arena_alloc, label %arena_done\narena_alloc:\n  %ab_ovf = icmp ugt i64 %cap_v, ${max_cap}\n  br i1 %ab_ovf, label %arena_fail, label %arena_map\narena_map:\n  %ab_tot = add nuw i64 %cap_v, ${ARENA_MMAP_HDR_BYTES}\n  %ab_raw_i = call i64 @mmap(i64 0, i64 %ab_tot, i32 ${ARENA_MMAP_PROT_RW}, i32 ${ARENA_MMAP_FLAGS_LINUX}, i32 -1, i64 0)\n  %ma_bad_hi = icmp eq i64 %ab_raw_i, -1\n  %ma_bad_lo = icmp eq i64 %ab_raw_i, 0\n  %ma_bad = or i1 %ma_bad_hi, %ma_bad_lo\n  br i1 %ma_bad, label %arena_fail, label %arena_ok\narena_fail:\n  call void @__blood_trap_arena_out_of_memory(ptr $site) #1\n  unreachable\narena_ok:\n  %ab_raw = inttoptr i64 %ab_raw_i to ptr\n  store i64 %ab_tot, ptr %ab_raw, align 8\n  %ab_new = getelementptr inbounds i8, ptr %ab_raw, i64 ${ARENA_MMAP_HDR_BYTES}\n  store ptr %ab_new, ptr %ab_base_p, align 8\n  store i64 0, ptr %ab_wm_p, align 8\n  br label %arena_done\narena_done:\n")
+        out.push("  %ab_base_p = call ptr @llvm.threadlocal.address.p0(ptr @__blood_arena_base)\n  %ab_wm_p = call ptr @llvm.threadlocal.address.p0(ptr @__blood_arena_wm)\n  %cap_v = load i64, ptr @__blood_arena_cap, align 8\n  %has_cap = icmp uge i64 %cap_v, ${std.rt.ARENA_TAIL_BYTES}\n  br i1 %has_cap, label %arena_alloc, label %arena_done\narena_alloc:\n  %ab_ovf = icmp ugt i64 %cap_v, ${max_cap}\n  br i1 %ab_ovf, label %arena_fail, label %arena_map\narena_map:\n  %ab_tot = add nuw i64 %cap_v, ${ARENA_MMAP_HDR_BYTES}\n  %ab_raw_i = call i64 ${arena_map_sym("mmap", target)}(i64 0, i64 %ab_tot, i32 ${ARENA_MMAP_PROT_RW}, i32 ${ARENA_MMAP_FLAGS_LINUX}, i32 -1, i64 0)\n  %ma_bad_hi = icmp eq i64 %ab_raw_i, -1\n  %ma_bad_lo = icmp eq i64 %ab_raw_i, 0\n  %ma_bad = or i1 %ma_bad_hi, %ma_bad_lo\n  br i1 %ma_bad, label %arena_fail, label %arena_ok\narena_fail:\n  call void @__blood_trap_arena_out_of_memory(ptr $site) #1\n  unreachable\narena_ok:\n  %ab_raw = inttoptr i64 %ab_raw_i to ptr\n  store i64 %ab_tot, ptr %ab_raw, align 8\n  %ab_new = getelementptr inbounds i8, ptr %ab_raw, i64 ${ARENA_MMAP_HDR_BYTES}\n  store ptr %ab_new, ptr %ab_base_p, align 8\n  store i64 0, ptr %ab_wm_p, align 8\n  br label %arena_done\narena_done:\n")
     } else {
         let pal = ptr_bytes(target_ptr_width(target))
         let pm_call: str = if pal == 4 {
@@ -1219,8 +1219,7 @@ priv fn emit_entry_ir_direct(spec: EntryIrSpec) -> UnitEmission fails { BodyGap 
         ], target)
     }
     if target_uses_mmap_arena(target) && spec.arena is EntryArena.Used {
-        let arena_syms: Vec<str> = if spec.arena_pre_adopt { ["mmap", "munmap"] } else { ["munmap"] }
-        push_c_decls(mut decls, arena_syms, target)
+        push_arena_map_decls(mut decls, spec.arena_pre_adopt, target)
     }
     let has_test_done = spec.kind is .TestBatch && !target_is_wasm(target)
     if has_test_done {

@@ -41,10 +41,28 @@ priv fn target_uses_mmap_arena(target: LlvmTarget) -> bool {
     target_os_tag(target) == 0u8
 }
 
+/// The C function `mmap` or `munmap` as `target` names it.
+priv fn arena_map_sym(symbol: str, target: LlvmTarget) -> str { "@${target_c_symbol_alias(target, symbol) ?? symbol.clone()}" }
+
+/// Declares what maps and unmaps the arena blocks of `target`. Two calls may declare the same one.
+priv fn push_arena_map_decls(mut decls: Vec<EmitRow>, maps: bool, target: LlvmTarget) {
+    if !(target is .Wasm32Wasi) {
+        let syms: Vec<str> = if maps { ["mmap", "munmap"] } else { ["munmap"] }
+        push_c_decls(mut decls, syms, target)
+        return
+    }
+    let unmap = arena_map_sym("munmap", target)
+    decls.push(decl_row(unmap, "declare i32 $unmap(i64, i64)"))
+    if maps {
+        let map = arena_map_sym("mmap", target)
+        decls.push(decl_row(map, "declare i64 $map(i64, i64, i32, i32, i32, i64)"))
+    }
+}
+
 /// IR statements freeing a non-null per-thread arena block `ptr_reg` on `target`.
 pub fn arena_block_free_ir(ptr_reg: str, target: LlvmTarget) -> str {
     if target_uses_mmap_arena(target) {
-        "  %abf_raw = getelementptr inbounds i8, ptr ${ptr_reg}, i64 -${ARENA_MMAP_HDR_BYTES}\n  %abf_tot = load i64, ptr %abf_raw, align 8\n  %abf_raw_i = ptrtoint ptr %abf_raw to i64\n  %abf_um = call i32 @munmap(i64 %abf_raw_i, i64 %abf_tot)\n"
+        "  %abf_raw = getelementptr inbounds i8, ptr ${ptr_reg}, i64 -${ARENA_MMAP_HDR_BYTES}\n  %abf_tot = load i64, ptr %abf_raw, align 8\n  %abf_raw_i = ptrtoint ptr %abf_raw to i64\n  %abf_um = call i32 ${arena_map_sym("munmap", target)}(i64 %abf_raw_i, i64 %abf_tot)\n"
     } else {
         let free_fn: str = if target_is_windows(target) { "@_aligned_free" } else { "@free" }
         "  call void ${free_fn}(ptr ${ptr_reg})\n"
